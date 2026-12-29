@@ -14,7 +14,7 @@ const typeName = t => typeof t !== 'string' ? t.arr ? typeName(t.arr) + ' array'
 const arrStr = a => { if (typeof a === 'string') return a; if (a && a.o) a = a.o.slice(a.k); let s = ''; for (const c of a || []) { if (!c) break; s += String.fromCharCode(c & 255) } return s };
 
 /* ---------- Built-in names ---------- */
-const CONST = { HIGH: 1, LOW: 0, INPUT: 0, OUTPUT: 1, INPUT_PULLUP: 2, LED_BUILTIN: 13, A0: 14, A1: 15, A2: 16, A3: 17, A4: 18, A5: 19, SDA: 18, SCL: 19, DEC: 10, HEX: 16, OCT: 8, BIN: 2, CHANGE: 1, FALLING: 2, RISING: 3, DHT11: 11, DHT22: 22, MSBFIRST: 1, LSBFIRST: 0, DEFAULT: 1, NULL: 0, nullptr: 0, INT_MAX: 32767, INT_MIN: -32768 };
+const CONST = { HIGH: 1, LOW: 0, INPUT: 0, OUTPUT: 1, INPUT_PULLUP: 2, LED_BUILTIN: 13, A0: 14, A1: 15, A2: 16, A3: 17, A4: 18, A5: 19, A6: 20, A7: 21, SDA: 18, SCL: 19, DEC: 10, HEX: 16, OCT: 8, BIN: 2, CHANGE: 1, FALLING: 2, RISING: 3, DHT11: 11, DHT22: 22, MSBFIRST: 1, LSBFIRST: 0, DEFAULT: 1, NULL: 0, nullptr: 0, INT_MAX: 32767, INT_MIN: -32768 };
 const FCONST = { PI: Math.PI, TWO_PI: TAU, HALF_PI: Math.PI / 2, DEG_TO_RAD: Math.PI / 180, RAD_TO_DEG: 180 / Math.PI, NAN: NaN };
 const KEYWORDS = new Set('if else for while do switch case default break continue return true false const static volatile unsigned signed struct enum sizeof new delete class template typename public private namespace using goto try catch typedef virtual operator inline extern PROGMEM'.split(' '));
 const LIBS = { 'Servo.h': 'Servo', 'LiquidCrystal_I2C.h': 'LiquidCrystal_I2C', 'DHT.h': 'DHT', 'Wire.h': 0, 'Arduino.h': 0, 'math.h': 0, 'stdlib.h': 0, 'string.h': 0, 'stdio.h': 0, 'avr/pgmspace.h': 0, 'Adafruit_Sensor.h': 0 };
@@ -34,9 +34,15 @@ const BUILTIN = {
   shiftOut: n2('void', (M, d, c, order, v) => { for (let i = 0; i < 8; i++) { M.hw.write(d, (v >> (order ? 7 - i : i)) & 1); M.hw.write(c, 1); M.hw.write(c, 0) } }, 'i16', 'i16', 'u8', 'u8')
 };
 /* Library functions that take their time, so the sketch pauses inside them */
-const WAITS = new Set(['step', 'waitForKey']), libFile = v => Object.keys(LIBS).find(f => String(LIBS[f]).split(' ').includes(v)) || v + '.h';
+const WAITS = new Set(['step', 'waitForKey', 'runToPosition', 'runToNewPosition', 'runSpeedToPosition']), LIBSTRUCTS = {}, GLOBALS = { Serial: '', Wire: '', SPI: 'SPI.h', SD: 'SD.h', IrReceiver: 'IRremote.h' }, libFile = v => Object.keys(LIBS).find(f => String(LIBS[f]).split(' ').includes(v)) || v + '.h';
 /* Library objects: methods get (M, object, ...arguments) */
 const pr = (M, o, s) => { for (const ch of s) { if (o.r < o.rows && o.c >= 0 && o.c < 16 && o.r < 2) o.buf[o.r][o.c] = ch; o.c++ } M.us += s.length * 250; o.v++ };
+/* Reading what came in, for Serial and SoftwareSerial. rx(M, o, all) gives the list of waiting bytes */
+const incoming = rx => ({
+  available: n2('i16', (M, o) => rx(M, o).length), read: n2('i16', (M, o) => { const q = rx(M, o); return q.length ? q.shift() : -1 }), peek: n2('i16', (M, o) => { const q = rx(M, o); return q.length ? q[0] : -1 }),
+  readString: n2('str', (M, o) => { const q = rx(M, o, true), s = String.fromCharCode(...q); q.length = 0; return s }), readStringUntil: n2('str', (M, o, c) => { const q = rx(M, o, true); let s = ''; while (q.length) { const x = q.shift(); if (x === c) break; s += String.fromCharCode(x) } return s }, 'char'),
+  parseInt: n2('i32', (M, o) => { const q = rx(M, o, true), m = String.fromCharCode(...q).match(/-?\d+/); if (!m) { q.length = 0; return 0 } q.splice(0, m.index + m[0].length); return +m[0] }), parseFloat: n2('f', (M, o) => { const q = rx(M, o, true), m = String.fromCharCode(...q).match(/-?\d*\.?\d+/); if (!m) { q.length = 0; return 0 } q.splice(0, m.index + m[0].length); return +m[0] })
+});
 const LIB = {
   Servo: {
     make: () => ({ pin: -1, us: 1500 }), m: {
@@ -59,11 +65,9 @@ const LIB = {
   },
   Serial_: {
     m: {
-      begin: { ...n2('void', (M, o, b) => { M.baud = b }, 'u32', 'u8'), min: 1 }, end: n2('void', () => 0), flush: n2('void', M => { M.us = Math.max(M.us, M.txEnd) }), setTimeout: n2('void', () => 0, 'u32'),
+      begin: { ...n2('void', (M, o, b) => { M.baud = M.port.baud = b }, 'u32', 'u8'), min: 1 }, end: n2('void', () => 0), flush: n2('void', M => { M.us = Math.max(M.us, M.txEnd) }), setTimeout: n2('void', () => 0, 'u32'),
       print: { print: (M, o, s) => M.serial(s) }, println: { print: (M, o, s) => M.serial(s + '\n') }, write: { t: 'void', any: 1, f: (M, o, x) => M.serial(typeof x === 'number' ? String.fromCharCode(x & 255) : arrStr(x)) },
-      available: n2('i16', M => M.rx.length), read: n2('i16', M => M.rx.length ? M.rx.shift() : -1), peek: n2('i16', M => M.rx.length ? M.rx[0] : -1),
-      readString: n2('str', M => { const s = String.fromCharCode(...M.rx); M.rx.length = 0; return s }), readStringUntil: n2('str', (M, o, c) => { let s = ''; while (M.rx.length) { const x = M.rx.shift(); if (x === c) break; s += String.fromCharCode(x) } return s }, 'char'),
-      parseInt: n2('i32', M => { const s = String.fromCharCode(...M.rx), m = s.match(/-?\d+/); if (!m) { M.rx.length = 0; return 0 } M.rx.splice(0, m.index + m[0].length); return +m[0] }), parseFloat: n2('f', M => { const s = String.fromCharCode(...M.rx), m = s.match(/-?\d*\.?\d+/); if (!m) { M.rx.length = 0; return 0 } M.rx.splice(0, m.index + m[0].length); return +m[0] })
+      ...incoming((M, o, all) => { M.hw.feed(M.port, all); return M.rx })
     }
   },
   Wire_: { m: { begin: n2('void', () => 0) } }
@@ -83,7 +87,7 @@ const sprintf = (f, args) => { let i = 0; return f.replace(/%([-0]*)(\d*)(?:\.\d
 /* ---------- 1. Split the text into tokens ---------- */
 function tokenize(src, base = 1) {
   const out = [], macros = {}, libs = new Set(); let i = 0, line = base; const n = src.length, bad = m => { throw new SketchError(line, m) };
-  const re = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|0[xX][\da-fA-F]+[uUlL]*|0[bB][01]+[uUlL]*|(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?[uUlLfF]*|[A-Za-z_]\w*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])'|<<=|>>=|\+\+|--|->|&&|\|\||[-+*/%&|^=!<>]=|<<|>>|::|[-+*/%&|^~!<>=?:;,.(){}[\]]/y;
+  const re = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|0[xX][\da-fA-F]+[uUlL]*|0[bB][01]+[uUlL]*|(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?[uUlLfF]*|[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])'|<<=|>>=|\+\+|--|->|&&|\|\||[-+*/%&|^=!<>]=|<<|>>|::|[-+*/%&|^~!<>=?:;,.(){}[\]]/y;
   const esc = s => s.replace(/\\(x[\da-fA-F]{1,2}|[0-7]{1,3}|.)/g, (_, c) => c[0] === 'x' && c.length > 1 ? String.fromCharCode(parseInt(c.slice(1), 16)) : /^[0-7]/.test(c) ? String.fromCharCode(parseInt(c, 8)) : ({ n: '\n', t: '\t', r: '\r' })[c] || c);
   let fresh = true, skip = 0;
   while (i < n) {
@@ -127,7 +131,7 @@ function expand(toks, macros, hide = new Set()) {
 
 /* ---------- 2. Read the tokens into a tree ---------- */
 class Parser {
-  constructor(src) { const { toks, macros, libs } = tokenize(src); this.libs = libs; this.T = expand(toks, macros); this.i = 0; this.structs = {}; this.enums = {} }
+  constructor(src) { const { toks, macros, libs } = tokenize(src); this.libs = libs; this.T = expand(toks, macros); this.i = 0; this.structs = Object.fromEntries(Object.entries(LIBSTRUCTS).filter(([, s]) => libs.has(s.lib)).map(([n, s]) => [n, s.f])); this.enums = {} }
   get t() { return this.T[this.i] }
   is(v, o = 0) { const t = this.T[this.i + o]; return t && (t.k === 'op' || t.k === 'id') && t.v === v }
   eat(v) { if (this.is(v)) { this.i++; return true } return false }
@@ -137,7 +141,7 @@ class Parser {
     if (v === ';') this.fail(`Missing ; after “${p.v}”${where}.`, p.line); if (v === '}') this.fail('A { was never closed with }.', q.line); this.fail(`Expected ${v} but found “${q.v}”${where}.`, q.line);
   }
   name() { const t = this.t; if (t.k !== 'id') this.fail(`Expected a name but found “${t.v}”.`); if (KEYWORDS.has(t.v)) this.fail(`“${t.v}” is a C++ word, so it can’t be used as a name.`); this.i++; return t.v }
-  typeAhead(o = 0) { const t = this.T[this.i + o]; if (!t || t.k !== 'id') return false; if (/^(const|static|volatile|unsigned|signed|struct)$/.test(t.v)) return true; if (Object.prototype.hasOwnProperty.call(TYPES, t.v)) return !(this.is('(', o + 1)); return (Object.prototype.hasOwnProperty.call(this.structs, t.v) || Object.prototype.hasOwnProperty.call(this.enums, t.v) || (t.v in LIB && !t.v.endsWith('_')) || t.v === 'LiquidCrystal') && !this.is('(', o + 1) }
+  typeAhead(o = 0) { const t = this.T[this.i + o]; if (!t || t.k !== 'id') return false; if (/^(const|static|volatile|unsigned|signed|struct)$/.test(t.v)) return true; if (Object.prototype.hasOwnProperty.call(TYPES, t.v)) return !(this.is('(', o + 1)); return (Object.prototype.hasOwnProperty.call(this.structs, t.v) || Object.prototype.hasOwnProperty.call(this.enums, t.v) || (t.v in LIB && !t.v.endsWith('_'))) && !this.is('(', o + 1) }
   type() {
     const r = { t: null, const: false, static: false }; let sign = '', long = 0;
     for (; ;) {
@@ -145,7 +149,6 @@ class Parser {
       if (v === 'const' || v === 'constexpr') { r.const = true; this.i++ } else if (v === 'static') { r.static = true; this.i++ } else if (v === 'volatile' || v === 'inline' || v === 'struct' || v === 'PROGMEM') this.i++;
       else if (v === 'unsigned' || v === 'signed') { sign = v; this.i++ } else if (v === 'long') { long++; this.i++ } else if (!r.t && !(long && v !== 'int' && v !== 'double') && Object.prototype.hasOwnProperty.call(TYPES, v)) { r.t = TYPES[v]; this.i++ }
       else if (!r.t && !sign && !long && Object.prototype.hasOwnProperty.call(this.structs, v)) { r.t = { st: v }; this.i++ } else if (!r.t && !sign && !long && Object.prototype.hasOwnProperty.call(this.enums, v)) { r.t = 'i16'; this.i++ }
-      else if (!r.t && !sign && !long && v === 'LiquidCrystal') this.fail('The 6-wire LiquidCrystal isn’t supported yet. Use LiquidCrystal_I2C with the LCD part instead.');
       else if (!r.t && !sign && !long && v in LIB && !v.endsWith('_')) { if (!this.libs.has(v)) this.fail(`Add #include <${libFile(v)}> at the top to use ${v}.`); r.t = { obj: v }; this.i++ } else break;
     }
     if (long) r.t = r.t === 'f' ? 'f' : 'i32'; if (!r.t && sign) r.t = 'i16'; if (!r.t) this.fail(`“${this.t.v}” isn’t a type I know.`);
@@ -234,8 +237,8 @@ const mk = (t, args, fn, pure) => {
 const con = (t, c) => ({ t, c, e: () => c });
 class Sketch {
   constructor(src, hw) {
-    this.hw = hw; this.G = []; this.inits = []; this.us = 0; this.until = 0; this.pend = []; this.irq = {}; this.rx = []; this.txEnd = 0; this.baud = 9600; this.out = ''; this.lcds = []; this.devs = []; this.servos = new Set(); this.depth = 0; this.line = 1;
-    const p = new Parser(src), ast = p.program(); this.structs = ast.structs; this.fns = {}; this.scope = [new Map()]; this.fn = null;
+    this.hw = hw; this.G = []; this.inits = []; this.us = 0; this.until = 0; this.pend = []; this.irq = {}; this.rx = []; this.txEnd = 0; this.baud = 9600; this.out = ''; this.lcds = []; this.devs = []; this.servos = new Set(); this.depth = 0; this.line = 1; this.shared = {}; this.port = { rx: this.rx, rxPin: 0, baud: 9600 };
+    const p = new Parser(src), ast = p.program(); this.libs = p.libs; this.structs = ast.structs; this.fns = {}; this.scope = [new Map()]; this.fn = null;
     if (!ast.fns.setup) throw new SketchError(1, 'Every sketch needs a setup() function: void setup() { … }'); if (!ast.fns.loop) throw new SketchError(1, 'Every sketch needs a loop() function: void loop() { … }');
     for (const l of Object.values(ast.enums)) { let v = -1; for (const [n, e] of l) { v = e ? this.constant(e) : v + 1; this.scope[0].set(n, { cv: con('i16', v) }) } }
     /* which functions can pause (loops, delays, or calls to such functions)? */
@@ -306,7 +309,7 @@ class Sketch {
   }
 
   /* ---------- types ---------- */
-  truth(n, line) { if (n.t === 'void') this.err(line, 'This doesn’t give back a value to test.'); if (n.t === 'obj' || n.t.obj) return con('bool', 1); return isNum(n.t) ? n : mk('bool', [n], v => v ? 1 : 0) }
+  truth(n, line) { if (n.t === 'void') this.err(line, 'This doesn’t give back a value to test.'); if (n.t.obj && LIB[n.t.obj].truth) return mk('bool', [n], LIB[n.t.obj].truth); if (n.t === 'obj' || n.t.obj) return con('bool', 1); return isNum(n.t) ? n : mk('bool', [n], v => v ? 1 : 0) }
   conv(n, t, line) {
     const s = n.t; if (s === t || t === 'any' || (s?.obj && s.obj === t?.obj)) return n; if (s === 'void') this.err(line, 'This function doesn’t give back a value.'); if (s && s.fn) this.err(line, `To use the result of ${s.fn}, add parentheses: ${s.fn}()`);
     if (isNum(s) && isNum(t)) return mk(t, [n], WRAP[t], true); if (t === 'str') { if (isStr(s)) return mk('str', [n], arrStr, true); if (s === 'char') return mk('str', [n], c => String.fromCharCode(c), true); if (isNum(s)) return mk('str', [n], v => show(v, s), true) }
@@ -333,7 +336,7 @@ class Sketch {
       if (a.t.ptr) return { t: a.t.ptr, o: F => ae(F).o, k: F => { const p = ae(F), k = p.k + ie(F); if (k < 0 || k >= p.o.length) throw new SketchError(M.line, `Index ${ie(F)} is outside ${nm}, which has ${p.o.length} items.`); return k } }; if (!a.t.arr) this.err(line, a.t === 'str' ? 'Use setCharAt() to change one character of a String.' : `“${nm}” isn’t an array.`);
       const n = a.t.n; return { t: a.t.arr, o: ae, k: F => { const k = ie(F); if (k < 0 || k >= n) throw new SketchError(M.line, `Index ${k} is outside ${nm}. It has ${n} items, numbered 0 to ${n - 1}.`); return k } };
     }
-    if (x.k === 'dot') { const a = this.ex(x.a), t = a.t.ptr && a.t.ptr.st ? a.t.ptr : a.t; if (!t.st) this.err(line, `This has no value called ${x.n}.`); const f = this.structs[t.st].find(f => f.name === x.n); if (!f) this.err(line, `${t.st} has no value called ${x.n}.`); const e = a.e, n = x.n; return { t: this.dimmed(f), o: a.t.ptr ? F => { const p = e(F); return p.o[p.k] } : e, k: () => n } }
+    if (x.k === 'dot') { const a = this.ex(x.a), of = a.t.obj && LIB[a.t.obj].fields?.[x.n]; if (of) return { t: this.dimmed(of), o: a.e, k: () => x.n }; const t = a.t.ptr && a.t.ptr.st ? a.t.ptr : a.t; if (!t.st) this.err(line, `This has no value called ${x.n}.`); const f = this.structs[t.st].find(f => f.name === x.n); if (!f) this.err(line, `${t.st} has no value called ${x.n}.`); const e = a.e, n = x.n; return { t: this.dimmed(f), o: a.t.ptr ? F => { const p = e(F); return p.o[p.k] } : e, k: () => n } }
     if (x.k === 'un' && x.op === '*') { const a = this.ex(x.a); if (!a.t.ptr) this.err(line, 'Only a pointer can have * in front.'); const e = a.e; return { t: a.t.ptr, o: F => e(F).o, k: F => e(F).k } } this.err(line, 'The left side of = has to be a variable.');
   }
   unknown(n, line) {
@@ -348,7 +351,7 @@ class Sketch {
       case 'num': return con(x.t, WRAP[x.t](x.v)); case 'str': return { ...con('str', x.v), lit: 1 }; case 'list': this.err(line, 'A { list } can only be used when declaring an array.');
       case 'id': {
         const v = this.look(x.v); if (v) { if (v.cv) return v.cv; const i = v.i, G = this.G; if (v.ref) return { t: v.t, e: F => { const r = F[i]; return r.o[r.k] } }; return v.g ? { t: v.t, e: () => G[i] } : { t: v.t, e: F => F[i] } }
-        if (x.v === 'true') return con('bool', 1); if (x.v === 'false') return con('bool', 0); if (Object.prototype.hasOwnProperty.call(CONST, x.v)) return con('i16', CONST[x.v]); if (Object.prototype.hasOwnProperty.call(FCONST, x.v)) return con('f', FCONST[x.v]); if (x.v === '__DATE__' || x.v === '__TIME__') { const d = new Date(), p = n => String(n).padStart(2, '0'); return con('str', x.v === '__DATE__' ? `${d.toLocaleString('en', { month: 'short' })} ${String(d.getDate()).padStart(2)} ${d.getFullYear()}` : `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`) } if (x.v === 'Serial' || x.v === 'Wire') return { t: { obj: x.v + '_' }, e: () => 1 }; if (this.fns[x.v] || BUILTIN[x.v]) return { t: { fn: x.v }, e: () => 0 }; this.unknown(x.v, line);
+        if (x.v === 'true') return con('bool', 1); if (x.v === 'false') return con('bool', 0); if (Object.prototype.hasOwnProperty.call(CONST, x.v)) return con('i16', CONST[x.v]); if (Object.prototype.hasOwnProperty.call(FCONST, x.v)) return con('f', FCONST[x.v]); if (x.v === '__DATE__' || x.v === '__TIME__') { const d = new Date(), p = n => String(n).padStart(2, '0'); return con('str', x.v === '__DATE__' ? `${d.toLocaleString('en', { month: 'short' })} ${String(d.getDate()).padStart(2)} ${d.getFullYear()}` : `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`) } if (Object.prototype.hasOwnProperty.call(GLOBALS, x.v)) { const o = x.v + '_'; if (GLOBALS[x.v] && !this.libs.has(o)) this.err(line, `Add #include <${GLOBALS[x.v]}> at the top to use ${x.v}.`); return { t: { obj: o }, e: () => this.shared[o] ??= LIB[o].make?.(this) ?? 1 } } if (this.fns[x.v] || BUILTIN[x.v]) return { t: { fn: x.v }, e: () => 0 }; this.unknown(x.v, line);
       }
       case 'comma': { const a = this.ex(x.a), b = this.ex(x.b); return mk(b.t, [a, b], (p, q) => q) }
       case 'cast': { const a = this.ex(x.a); if (x.t === 'str' && x.fmt) return mk('str', [a, this.ex(x.fmt)], (v, f) => show(v, a.t, f)); if (x.t === 'str' || isNum(a.t)) return this.conv(a, x.t, line); if (isNum(x.t) && isStr(a.t)) this.err(line, 'To turn text into a number, use .toInt() or .toFloat().'); return this.conv(a, x.t, line) }
@@ -359,7 +362,7 @@ class Sketch {
         let a = this.ex(x.a), b = this.ex(x.b); if (a.t.arr) a = this.conv(a, a.t.arr === 'char' ? 'str' : { ptr: a.t.arr }, line); if (b.t.arr) b = this.conv(b, b.t.arr === 'char' ? 'str' : { ptr: b.t.arr }, line); for (const n of [a, b]) if (n.t === 'void' || n.t.fn) this.conv(n, 'i16', line); if (a.lit && b.lit && x.op === '+') this.err(line, 'Join text with String: String("a") + "b".'); const o = this.op(x.op, a.t, b.t, line); return mk(o.t, [a, b], o.f, isNum(a.t) && isNum(b.t) && !(/[/%]/.test(x.op) && b.c === 0));
       }
       case 'un': {
-        if (x.op === '&' && x.a.k === 'id' && x.a.v === 'Wire') return this.ex(x.a); if (x.op === '&') { const l = this.lv(x.a, 1), o = l.o, k = l.k; return { t: { ptr: l.t }, e: F => ({ o: o(F), k: k(F) }) } } if (x.op === '*') { const l = this.lv(x), o = l.o, k = l.k; return { t: l.t, e: F => o(F)[k(F)] } }
+        if (x.op === '&' && x.a.k === 'id' && x.a.v in GLOBALS) return this.ex(x.a); if (x.op === '&') { const l = this.lv(x.a, 1), o = l.o, k = l.k; return { t: { ptr: l.t }, e: F => ({ o: o(F), k: k(F) }) } } if (x.op === '*') { const l = this.lv(x), o = l.o, k = l.k; return { t: l.t, e: F => o(F)[k(F)] } }
         const a = this.ex(x.a); if (x.op === '!') { const n = this.truth(a, line); return mk('bool', [n], v => v ? 0 : 1, true) } if (!isNum(a.t)) this.err(line, `You can’t use ${x.op} on a ${typeName(a.t)}.`); const t = a.t === 'f' ? 'f' : common(a.t, 'i16'), w = WRAP[t]; return mk(t, [a], x.op === '-' ? v => w(-v) : x.op === '~' ? v => w(~v) : v => w(v), true);
       }
       case 'pre': case 'post': { const l = this.lv(x.a), o = l.o, k = l.k, d = x.op === '++' ? 1 : -1, pre = x.k === 'pre'; if (l.t.ptr) return { t: l.t, e: F => { const O = o(F), K = k(F), v = O[K]; O[K] = { o: v.o, k: v.k + d }; return pre ? O[K] : v } }; if (!isNum(l.t)) this.err(line, `You can’t use ${x.op} on a ${typeName(l.t)}.`); const w = WRAP[l.t]; return { t: l.t, e: F => { const O = o(F), K = k(F), v = O[K], n = O[K] = w(v + d); return pre ? n : v } } }
@@ -402,7 +405,7 @@ class Sketch {
     const v = this.look(n); if (v) this.err(line, `“${n}” is a variable, not a function.`); if (LIB[n]?.value) return mk({ obj: n }, A.map(y => this.ex(y)), (...w) => LIB[n].make(M, ...w)); const a = A.map(y => this.ex(y)), want = (k, ex) => { if (a.length !== k) this.err(line, `${n}() needs ${k} value${k === 1 ? '' : 's'}${ex ? ', like ' + ex : ''}.`) };
     switch (n) {
       case 'delay': case 'delayMicroseconds': { want(1, n + '(500)'); const d = this.conv(a[0], 'u32', line), k = n === 'delay' ? 1000 : 1; return { t: 'void', g: function* (F) { yield* M.wait((d.e ? d.e(F) : yield* d.g(F)) * k) } } }
-      case 'pulseIn': case 'pulseInLong': { if (a.length < 2) want(2, 'pulseIn(echoPin, HIGH)'); const p = this.conv(a[0], 'i16', line), h = this.conv(a[1], 'u8', line), to = a[2] ? this.conv(a[2], 'u32', line) : con('u32', 1e6); return { t: 'u32', g: function* (F) { const T = to.e(F), us = M.hw.pulse(p.e(F), h.e(F)); if (us && us + 450 < T) { yield* M.wait(450 + us); return Math.round(us) } yield* M.wait(T); return 0 } } }
+      case 'pulseIn': case 'pulseInLong': { if (a.length < 2) want(2, 'pulseIn(echoPin, HIGH)'); const p = this.conv(a[0], 'i16', line), h = this.conv(a[1], 'u8', line), to = a[2] ? this.conv(a[2], 'u32', line) : con('u32', 1e6); return { t: 'u32', g: function* (F) { const T = to.e(F), us = M.hw.pulse(p.e(F), h.e(F)); if (us && us + M.hw.lead < T) { yield* M.wait(M.hw.lead + us); return Math.round(us) } yield* M.wait(T); return 0 } } }
       case 'attachInterrupt': { want(3, 'attachInterrupt(digitalPinToInterrupt(2), pressed, FALLING)'); const g = a[1].t.fn && this.fns[a[1].t.fn]; if (!g) this.err(line, 'The second value has to be the name of one of your functions, without ().'); if (g.ps.length || g.t !== 'void') this.err(line, `${g.name}() must be void and take no values to be used here.`); return mk('void', [this.conv(a[0], 'i16', line), this.conv(a[2], 'i16', line)], (p, m) => { if (p === 0 || p === 1) p += 2; if (p !== 2 && p !== 3) throw new SketchError(line, 'Only pins 2 and 3 can be used for interrupts on an Uno.'); M.irq[p] = { f: g, m, was: M.hw.read(p) } }) }
       case 'min': case 'max': { want(2); const t = common(a[0].t, a[1].t), g = n === 'min' ? Math.min : Math.max; return mk(t, a.map(y => this.conv(y, t, line)), g, true) } case 'abs': want(1); return mk(a[0].t === 'f' ? 'f' : common(a[0].t, 'i16'), a, Math.abs, true); case 'sq': { want(1); const o = this.op('*', a[0].t, a[0].t, line); return mk(o.t, a, y => o.f(y, y)) }
       case 'constrain': { want(3, 'constrain(x, 0, 255)'); const t = common(common(a[0].t, a[1].t), a[2].t); return mk(t, a.map(y => this.conv(y, t, line)), (y, l, h) => y < l ? l : y > h ? h : y, true) } case 'F': case 'PSTR': want(1); return a[0];
@@ -416,7 +419,7 @@ class Sketch {
   }
 
   /* ---------- running ---------- */
-  serial(s) { const T = 1e7 / (this.baud || 9600); this.txEnd = Math.max(this.txEnd, this.us) + s.length * T; if (this.txEnd - this.us > 64 * T) this.us = this.txEnd - 64 * T; this.out += s; if (this.out.length > 20000) this.out = this.out.slice(-12000); this.us += 2 }
+  serial(s) { this.hw.send(1, s, this.baud); const T = 1e7 / (this.baud || 9600); this.txEnd = Math.max(this.txEnd, this.us) + s.length * T; if (this.txEnd - this.us > 64 * T) this.us = this.txEnd - 64 * T; this.out += s; if (this.out.length > 20000) this.out = this.out.slice(-12000); this.us += 2 }
   *pause() { do { if (this.us >= this.until) yield; while (this.pend.length) { const f = this.pend.shift(), N = new Array(f.n); f.body.run ? f.body.run(N) : yield* f.body.gen(N) } } while (this.us >= this.until) }
   *wait(us) { const end = this.us + us; while (this.us < end) { this.us = Math.min(end, Math.max(this.us, this.until)); if (this.us >= this.until || this.pend.length) yield* this.pause() } }
   *start() {
@@ -433,27 +436,37 @@ class Sketch {
 
 /* ---------- The Uno's pins, joined to the live circuit ---------- */
 class Board {
-  constructor() { this.p = range(20).map(() => ({ ...CAN })); this.outs = new Set(); this.used = new Set(); this.trig = new Map(); this.last = [] }
+  constructor() { this.p = range(22).map(() => ({ ...CAN })); this.outs = new Set(); this.used = new Set(); this.trig = new Map(); this.last = [] }
   sync() { if (this.circ) { this.circ.advance(this.M.us); this.circ.settle() } }
-  ok(n) { if (!(n >= 0 && n < 20)) throw new SketchError(this.M.line, `The Uno has no pin ${n}. Use 0 to 13, or A0 to A5.`); this.used.add(n); return this.p[n] }
+  ok(n) { if (!(n >= 0 && n < (uno()?.t === 'nano' ? 22 : 20))) throw new SketchError(this.M.line, n === 20 || n === 21 ? 'Only the Nano has A6 and A7. The Uno stops at A5.' : `The Uno has no pin ${n}. Use 0 to 13, or A0 to A5.`); this.used.add(n); return this.p[n] }
   set(n, f) { const p = this.ok(n); if (this.circ) this.circ.advance(this.M.us); f(p); if (this.clocks) { let k = null; for (const c of this.clocks) if (c.pins.includes(n)) (k = k || []).push(c); if (k) { for (const c of k) c.look?.(); for (const c of k) c.tick() } } }
   /* Parts that count every change of a pin, like a stepper driver or a shift register. Called again whenever the wiring changes */
-  link() { this.clocks = uno() ? S.parts.filter(p => DEF[p.t].clock).map(p => DEF[p.t].clock(p, this)) : null; if (!this.clocks?.length) this.clocks = null }
+  link() { this.clocks = uno() ? S.parts.filter(p => DEF[p.t].clock).map(p => DEF[p.t].clock(p, this)) : null; if (!this.clocks?.length) this.clocks = null; this.peers = uno() ? S.parts.filter(p => DEF[p.t].serial).map(p => ({ p, d: DEF[p.t].serial, m: this.mem(p.id, chatty), to: this.pinOf(p.id + ':' + DEF[p.t].serial.tx), from: this.pinOf(p.id + ':' + DEF[p.t].serial.rx) })) : [] }
+  /* Serial links to modules: bytes arrive one by one, and at the wrong speed they are garbled. all: don't wait for the rest of a message */
+  feed(port, all) { if (!this.circ || !this.peers?.length || (!all && this.M.us - (port.at ?? -1e9) < 500)) return; port.at = this.M.us; this.sync(); for (const c of this.peers) if (c.to >= 0 && c.to === port.rxPin && this.circ.powered(c.p)) { for (const b of c.d.give(c.p, c.m, this.M.us, all)) if (all || port.rx.length < 64) port.rx.push(port.baud === 9600 ? b : 128 + (b * 7 & 127)); if (all && c.m.end > this.M.us) this.M.us = c.m.end } }
+  send(pin, s, baud) { if (this.circ) for (const c of this.peers || []) if (c.from === pin && this.circ.powered(c.p)) c.d.hear?.(c.p, c.m, +baud === 9600 ? s : s.replace(/[^\n]/g, '?')) }
+  /* The powered part of this kind whose pins go to these pins of the board */
+  wired(t, pins) { // remembered for 1 ms, because sketches ask in every loop
+    if (!this.circ) return null; const key = t + Object.values(pins), had = this.found?.get(key); if (had && had.c === this.circ && this.M.us - had.at < 1000) return had.p; const p = this.find(t, pins); (this.found = this.found || new Map()).set(key, { c: this.circ, at: this.M.us, p }); return p
+  }
+  find(t, pins) { this.sync(); const f = this.circ.f; return kind(t).find(p => this.circ.powered(p) && Object.entries(pins).every(([k, n]) => n >= 0 && n < 20 && this.net(n) === f(p.id + ':' + k))) || null }
   mem(id, make) { this.memory = this.memory || new Map(); if (make && !this.memory.has(id)) this.memory.set(id, make()); return this.memory.get(id) }
-  pinOf(key) { const f = this.circ.f, r = f(key); return range(20).findIndex(n => this.net(n) === r) }
+  pinOf(key) { const f = this.circ.f, r = f(key); return range(22).findIndex(n => this.net(n) === r) }
   joined(a, b) { if (a >= 0 && a < 20) this.used.add(a); if (!this.circ) return false; this.sync(); return this.net(a) === this.net(b) }
-  i2c(t) { if (!this.circ) return true; const u = uno(), f = this.circ.f; this.sync(); return kind(t).some(p => this.circ.powered(p) && f(p.id + ':SDA') === f(u.id + ':A4') && f(p.id + ':SCL') === f(u.id + ':A5')) }
+  i2c(t) { return !this.circ || !!this.wired(t, { SDA: 18, SCL: 19 }) }
+  spi(t, cs) { return !this.circ || !!this.wired(t, { [DEF[t].spi]: cs, SCK: 13, MOSI: 11, MISO: 12 }) }
+  digital(n) { this.ok(n); if (n > 19) throw new SketchError(this.M.line, 'A6 and A7 can only be used with analogRead().') }
   own(n) { this.ok(n); this.used.add(n) }
-  pinMode(n, m) { this.set(n, p => { if (m === 1 && p.mode === 2) p.hi = 1; /* a pin that was pulled up starts HIGH, as on the chip */ p.mode = m; if (m !== 1) { p.per = 0; p.hi = 0 } else this.outs.add(n) }) }
-  write(n, v) { this.M.us += 4; this.set(n, p => { if (p.mode !== 1) { p.mode = v ? 2 : 0; return } if (!v && (p.hi)) this.trig.set(n, this.M.us); p.per = 0; p.hi = v; this.outs.add(n) }) }
+  pinMode(n, m) { this.digital(n); this.set(n, p => { if (m === 1 && p.mode === 2) p.hi = 1; /* a pin that was pulled up starts HIGH, as on the chip */ p.mode = m; if (m !== 1) { p.per = 0; p.hi = 0 } else this.outs.add(n) }) }
+  write(n, v) { this.digital(n); this.M.us += 4; this.set(n, p => { if (p.mode !== 1) { p.mode = v ? 2 : 0; return } if (!v && (p.hi)) this.trig.set(n, this.M.us); p.per = 0; p.hi = v; this.outs.add(n) }) }
   pwm(n, v) { this.M.us += 8; this.set(n, p => { p.mode = 1; this.outs.add(n); p.per = 0; if (v <= 0) p.hi = 0; else if (v >= 255) p.hi = 1; else if (![3, 5, 6, 9, 10, 11].includes(n)) p.hi = v > 127 ? 1 : 0; else { p.per = n === 5 || n === 6 ? 1024 : 2040; p.duty = v / 255; p.ph = 0 } }) }
   tone(n, f, ms) { this.set(n, p => { p.mode = 1; this.outs.add(n); if (!f) { p.per = 0; p.hi = 0; p.end = 0 } else { p.per = 1e6 / Math.max(31, f); p.duty = .5; p.ph = this.M.us; p.end = ms ? this.M.us + ms * 1000 : 0 } }) }
   tick() { for (const p of this.p) if (p.end && this.M.us >= p.end) { p.per = 0; p.hi = 0; p.end = 0 } }
   volts(n) { const c = this.circ, k = c ? c.pinNode[n] : -1; return k < 0 || (!c.live.has(k) && this.p[n].mode !== 2) ? null : c.V[k] }
-  read(n) { this.M.us += 4; const p = this.ok(n); if (p.mode === 1) return p.per ? (this.circ && this.circ.high(p) ? 1 : 0) : p.hi; this.sync(); const v = this.volts(n); if (v === null) return p.mode === 2 ? 1 : Math.sin(this.M.us * TAU * 60 / 1e6 + n) + Math.random() - .5 > 0 ? 1 : 0; return this.last[n] = v > 3 ? 1 : v < 1.5 ? 0 : this.last[n] || 0 }
+  read(n) { this.digital(n); this.M.us += 4; const p = this.ok(n); if (p.mode === 1) return p.per ? (this.circ && this.circ.high(p) ? 1 : 0) : p.hi; this.sync(); const v = this.volts(n); if (v === null) return p.mode === 2 ? 1 : Math.sin(this.M.us * TAU * 60 / 1e6 + n) + Math.random() - .5 > 0 ? 1 : 0; return this.last[n] = v > 3 ? 1 : v < 1.5 ? 0 : this.last[n] || 0 }
   aread(n) { this.M.us += 112; this.ok(n); this.sync(); const v = this.volts(n); return v === null ? Math.round(320 + 120 * Math.sin(this.M.us / 9e4) + Math.random() * 60) : Math.max(0, Math.min(1023, Math.round(v / 5 * 1023 + (Math.random() - .5) * .8))) }
   net(n) { const u = uno(); return this.circ.f(u.id + ':' + (n < 14 ? 'D' + n : 'A' + (n - 14))) }
-  pulse(n, hi) { this.sync(); if (!this.circ) return 0; const f = this.circ.f, me = this.net(n); for (const s of kind('sonar')) if (hi && f(s.id + ':ECHO') === me && this.circ.powered(s)) for (const [t, at] of this.trig) if (this.net(t) === f(s.id + ':TRIG') && this.M.us - at < 5000) { const cm = s.c.cm * (1 + (Math.random() - .5) * .004); return cm > 400 ? 38000 : cm * 58.3 } return 0 }
+  pulse(n, hi) { this.sync(); this.lead = 450; if (!this.circ) return 0; const f = this.circ.f, me = this.net(n); for (const p of S.parts) { const us = DEF[p.t].pulse?.(p, this, me, hi); if (us) return this.lead = us } for (const s of kind('sonar')) if (hi && f(s.id + ':ECHO') === me && this.circ.powered(s)) for (const [t, at] of this.trig) if (this.net(t) === f(s.id + ':TRIG') && this.M.us - at < 5000) { const cm = s.c.cm * (1 + (Math.random() - .5) * .004); return cm > 400 ? 38000 : cm * 58.3 } return 0 }
   dht(n) { this.sync(); if (!this.circ) return null; const me = this.net(n), s = kind('dht').find(s => this.circ.f(s.id + ':DATA') === me && this.circ.powered(s)); return s ? [s.c.temp, s.c.hum] : null }
 }
 /* Read a sketch without running it for long: finds mistakes, and which pins it uses as outputs */

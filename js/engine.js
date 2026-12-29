@@ -41,18 +41,18 @@ class Circuit {
         case 'ne555': { const k = n => node(p.id + ':' + n); this.G555.push({ p, q: false, vcc: k('VCC'), gnd: k('GND'), tr: k('TRIG'), th: k('THR'), rs: k('RST'), hi: two(this.R, p, 'VCC', 'OUT', { g: 0 }), lo: two(this.R, p, 'OUT', 'GND', { g: 0 }), dis: two(this.R, p, 'DIS', 'GND', { g: 0 }) }); break }
         /* The modules describe themselves, in modules.js. K is anything that switches: test() gives its state and set() applies it */
         default: DEF[p.t].net?.({
-          p, R: (a, b, r, more) => two(this.R, p, a, b, { g: r ? 1 / r : 0, ...more }), D: (a, b, vf) => two(this.D, p, a, b, { vf, g: .1, on: false, main: 1, led: 1 }), out: (a, v, r) => two(this.E, p, a, 'GND', { v: () => this.powered(p) ? v() : 0, r }),
-          K: (test, set, key) => { const k = { p, test, set, key, st: undefined }; this.K.push(k) }, on: () => this.powered(p), v: (a, b) => this.V[node(p.id + ':' + a)] - this.V[node(p.id + ':' + b)], down: () => o.press === true || o.press.has(p.id), mem: () => o.board?.mem(p.id)
+          p, d: DEF[p.t], t: () => this.t, R: (a, b, r, more) => two(this.R, p, a, b, { g: r ? 1 / r : 0, ...more }), D: (a, b, vf) => two(this.D, p, a, b, { vf, g: .1, on: false, main: 1, led: 1 }), out: (a, v, r) => two(this.E, p, a, 'GND', { v: t => this.powered(p) ? v(t) : 0, r }),
+          K: (test, set, key) => { const k = { p, test, set, key, st: undefined }; this.K.push(k) }, on: () => this.powered(p), v: (a, b) => this.V[node(p.id + ':' + a)] - this.V[node(p.id + ':' + b)], down: () => o.press === true || o.press.has(p.id), mem: make => o.board?.mem(p.id, make)
         });
       }
     }
-    const u = uno(); this.g = []; this.pinNode = range(20).map(() => -1);
+    const u = uno(); this.g = []; this.pinNode = range(22).map(() => -1);
     if (u) {
       const s = (k, v, g) => { const e = { key: u.id + ':' + k, n: node(u.id + ':' + k), v, g, I: 0, sI: 0 }; this.g.push(e); return e };
       s('GND1', 0, 1e5); this.v5 = s('5V', 5, 1e4); s('3V3', 3.3, 1e4);
       const kPin = i => u.id + ':' + (i < 14 ? 'D' + i : 'A' + (i - 14));
-      for (let i = 0; i < 20; i++) { const r = f(kPin(i)); if (idx.has(r)) this.pinNode[i] = idx.get(r) }
-      this.io = range(20).filter(i => this.pinNode[i] >= 0).map(i => ({ i, key: kPin(i), n: this.pinNode[i], I: 0, sI: 0, peak: 0 }));
+      for (let i = 0; i < 22; i++) { const r = f(kPin(i)); if (idx.has(r)) this.pinNode[i] = idx.get(r) }
+      this.io = range(22).filter(i => this.pinNode[i] >= 0).map(i => ({ i, key: kPin(i), n: this.pinNode[i], I: 0, sI: 0, peak: 0 }));
     } else this.io = [];
     const n = this.n = idx.size; this.A = Array.from({ length: n }, () => new Float64Array(n + 1)); this.V = new Float64Array(n); for (const k of this.K) k.set(k.st = k.test());
     this.timed = this.C.length > 0 || this.ac || this.G555.length > 0;

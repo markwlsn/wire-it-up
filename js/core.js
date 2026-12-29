@@ -8,7 +8,7 @@ const rot = (x, y, r) => { for (let i = 0; i < r; i++)[x, y] = [-y, x]; return [
 const pinsOf = p => DEF[p.t].pins.map(([n, x, y]) => { const q = rot(x, y, p.r); return { key: p.id + ':' + n, p, n, x: p.x + q[0], y: p.y + q[1] } });
 const bodyOf = p => { const b = DEF[p.t].body, a = rot(b[0], b[1], p.r), c = rot(b[2], b[3], p.r); return [p.x + Math.min(a[0], c[0]), p.y + Math.min(a[1], c[1]), p.x + Math.max(a[0], c[0]), p.y + Math.max(a[1], c[1])] };
 const inBox = (b, x, y) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
-const part = id => S.parts.find(p => p.id === id), kind = t => S.parts.filter(p => p.t === t), uno = () => S.parts.find(p => p.t === 'uno');
+const part = id => S.parts.find(p => p.id === id), kind = t => S.parts.filter(p => p.t === t), uno = () => S.parts.find(p => DEF[p.t].brain);
 const pinIndex = parts => { const m = new Map(); for (const p of parts) for (const q of pinsOf(p)) m.set(q.key, q); return m };
 const indexPins = () => { pinMap = pinIndex(S.parts) };
 /* A wire can be left with one loose end. That end is always w.b, named '@' + the wire's id, and lies on the mat at w.e */

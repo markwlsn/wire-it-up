@@ -13,7 +13,7 @@
 /* 5 × 7 dot characters for the LCD, five columns each, from a space to ~ */
 const DOTS = (h => range(95).map(i => range(5).map(k => parseInt(h.substr((i * 5 + k) * 2, 2), 16))))('000000000000005f00000007000700147f147f14242a7f2a12231308646236495522500005030000001c2241000041221c00082a1c2a0808083e080800503000000808080808006060000020100804023e5149453e00427f400042615149462141454b311814127f1027454545393c4a49493001710905033649494936064949291e003636000000563600000008142241141414141441221408000201510906324979413e7e1111117e7f494949363e414141227f4141221c7f494949417f090901013e414151327f0808087f00417f41002040413f017f081422417f404040407f0204027f7f0408107f3e4141413e7f090909063e4151215e7f09192946464949493101017f01013f4040403f1f2040201f7f2018207f63140814630304780403615149454300007f4141020408102041417f000004020102044040404040000102040020545454787f484444383844444420384444487f3854545418087e090102081454543c7f0804047800447d40002040443d00007f10284400417f40007c041804787c0804047838444444387c14141408081414187c7c080404084854545420043f4440203c4040207c1c2040201c3c4030403c44281028440c5050503c4464544c44000836410000007f0000004136080008082a1c08');
 const MOD = {};
-const topNames = (t, y = 34) => DEF[t].pins.filter(q => q[2] === 0).map(([n, x]) => label(x * P, y, n, 6.3)).join('');
+const topNames = (t, y = 34) => DEF[t].pins.filter(q => q[2] === 0).map(([n, x]) => label(x * P, y, n.replace(/^(GND|RST)\d/, '$1'), 6.3)).join('');
 const badge = (x, y, s) => { const w = String(s).length * 5.4 + 10; return `<rect x="${x - w / 2}" y="${y - 11.5}" width="${w}" height="16" rx="3" fill="#0d1a2c" opacity=".85"/>` + label(x, y, s, 10) };
 const chipLed = (x, y, c, on) => on ? `<circle cx="${x * P}" cy="${y * P}" r="13" fill="url(#glow-${c})"/><rect x="${x * P - 4}" y="${y * P - 2.4}" width="8" height="4.8" rx="1" fill="#fff" opacity=".92"/>` : '';
 const slider = (k, name, def, unit = '%', min = 0, max = 100) => ({ k, label: name, min, max, step: 1, unit, def }), LIMIT = slider('lim', 'Trigger level', 50);
@@ -167,10 +167,15 @@ MOD.rtc = {
   demo: { w: { VCC: '5V', GND: 'GND', SCL: 'A5', SDA: 'A4' }, code: `#include <Wire.h>\n#include <RTClib.h>\n\nRTC_DS3231 rtc;\n\nvoid two(int n) {  // always print two digits\n  if (n < 10) Serial.print("0");\n  Serial.print(n);\n}\n\nvoid setup() {\n  Serial.begin(9600);\n  if (!rtc.begin()) Serial.println("Can't find the clock. Check SDA and SCL.");\n}\n\nvoid loop() {\n  DateTime now = rtc.now();\n  Serial.print(now.year());\n  Serial.print("-");\n  two(now.month());\n  Serial.print("-");\n  two(now.day());\n  Serial.print("  ");\n  two(now.hour());\n  Serial.print(":");\n  two(now.minute());\n  Serial.print(":");\n  two(now.second());\n  Serial.println();\n  delay(1000);\n}\n` }
 };
 
-for (const t in MOD) {
-  const d = DEF[t] = { big: 1, ref: 'U', ...MOD[t], mod: 1 }; if (!d.big) delete d.big; if (d.swap) SWAP[t] = d.swap;
-  d.printed = (p, l) => (d.mark ? d.mark(p, l) : ''); d.draw = (p, l = {}) => pic(d.pic || t) + d.printed(p, l) + (d.sheets || []).map(s => s.svg(p, l)).join('') + (d.live ? d.live(p, l) : '');
+/* Turns the entries above into parts */
+function register() {
+  for (const t in MOD) {
+    if (DEF[t]) continue;
+    const d = DEF[t] = { big: 1, ref: 'U', ...MOD[t], mod: 1 }; if (!d.big) delete d.big; if (d.swap) SWAP[t] = d.swap;
+    d.printed = (p, l) => (d.mark ? d.mark(p, l) : ''); d.draw = (p, l = {}) => pic(d.pic || t) + d.printed(p, l) + (d.sheets || []).map(s => s.svg(p, l)).join('') + (d.live ? d.live(p, l) : '');
+  }
 }
+register();
 /* Examples for the parts from parts.js */
 DEF.sonar.demo = { w: { VCC: '5V', GND: 'GND', TRIG: 'D7', ECHO: 'D6' }, code: `const int trig = {TRIG}, echo = {ECHO};\n\n${setup('  pinMode(trig, OUTPUT);\n  pinMode(echo, INPUT);\n')}\nvoid loop() {\n  digitalWrite(trig, HIGH);\n  delayMicroseconds(10);\n  digitalWrite(trig, LOW);\n  long time = pulseIn(echo, HIGH);\n  Serial.print(time / 58);  // sound needs 58 millionths of a second per cm, there and back\n  Serial.println(" cm");\n  delay(300);\n}\n` };
 DEF.dht.demo = { w: { VCC: '5V', GND: 'GND', DATA: 'D2' }, code: `#include <DHT.h>\n\nDHT dht({DATA}, DHT11);\n\nvoid setup() {\n  Serial.begin(9600);\n  dht.begin();\n}\n\nvoid loop() {\n  Serial.print(dht.readTemperature());\n  Serial.print(" C   ");\n  Serial.print(dht.readHumidity());\n  Serial.println(" %");\n  delay(2000);\n}\n` };

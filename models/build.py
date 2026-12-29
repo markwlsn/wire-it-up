@@ -1,4 +1,4 @@
-"""Builds every WireItUp part: pictures for the workbench (img/) and meshes for the 3D view (js/models.js).
+"""Builds every WireItUp part: pictures for the workbench (img/) and meshes for the 3D view (js/mesh/).
 
   python3.13 -m venv env && env/bin/pip install bpy pillow
   env/bin/python models/build.py            # everything
@@ -26,8 +26,9 @@ PICS |= {
 }
 MODELS = {'led': (B.led, ('white',)), 'rgb': (B.rgb, ()), 'res': (B.res, ()), 'dio': (B.dio, ()), 'load': (B.load, ()), 'btn': (B.btn, ()), 'sw': (B.sw, ()), 'pot': (B.pot, ()), 'cap': (B.cap, ()), 'to92': (B.to92, ()), 'reg': (B.reg, ()), 'ldr': (B.ldr, ()), 'buz': (B.buz, ()), 'seg': (B.seg, ()), 'dip14': (B.dip, (14,)), 'dip8': (B.dip, (8,))}
 import parts_mods as X
+import parts_more as Y
 if G: PICS |= G.PICS; MODELS |= G.MODELS
-PICS |= X.PICS | {'dip16': (B.dip, (16,), (-.8, -.4, 7.8, 3.4), {})}; MODELS |= X.MODELS | {'dip16': (B.dip, (16,))}
+PICS |= X.PICS | Y.PICS | {'dip16': (B.dip, (16,), (-.8, -.4, 7.8, 3.4), {})}; MODELS |= X.MODELS | Y.MODELS | {'dip16': (B.dip, (16,))}
 
 def clean(im, shadow):
     """Lighten the shadow and fade it out before the edge of the picture"""
@@ -53,5 +54,8 @@ if __name__ == '__main__':
         if not ok(n): continue
         reset(); M = Model(); fn(M, *a); polish(M); d = export(M); json.dump(d, open(f'{CACHE}/{n}.json', 'w')); print(f'{n:14} mesh {sum(len(base64.b64decode(m[2])) // 6 for x in d.values() for m in x.values())} triangles', flush=True)
     models = {n: json.load(open(f'{CACHE}/{n}.json')) for n in MODELS if os.path.exists(f'{CACHE}/{n}.json')}
-    open(ROOT + '/js/models.js', 'w').write("/* 3D meshes of the parts. Made by models/build.py, so edit that instead. */\nwindow.MODELS = " + json.dumps({'mats': {k: [c, r, m, x.get('glass', 0)] for k, (c, r, m, x) in MATS.items()}, 'parts': models}, separators=(',', ':')) + ';\n')
+    # one file per part, so the 3D view loads only what a circuit uses
+    MESH = ROOT + '/js/mesh'; os.makedirs(MESH, exist_ok=True)
+    for n, d in models.items(): open(f'{MESH}/{n}.js', 'w').write(f'MODELS.parts[{json.dumps(n)}] = ' + json.dumps(d, separators=(',', ':')) + ';\n')
+    open(ROOT + '/js/models.js', 'w').write("/* Materials of the 3D models. Made by models/build.py, so edit that instead. The meshes are in js/mesh/. */\nwindow.MODELS = " + json.dumps({'mats': {k: [c, r, m, x.get('glass', 0)] for k, (c, r, m, x) in MATS.items()}, 'parts': {}}, separators=(',', ':')) + ';\n')
     open(ROOT + '/js/pictures.js', 'w').write("/* Where each picture in img/ sits, in pitches: x, y, width, height. Made by models/build.py. */\nconst PICS = " + json.dumps({n: [b[0], b[1], round(b[2] - b[0], 3), round(b[3] - b[1], 3)] for n, (_, _, b, _) in PICS.items()}, separators=(',', ':')) + ';\n')

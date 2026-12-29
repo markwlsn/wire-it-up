@@ -35,7 +35,7 @@ const dip = (n, names) => { const h = n / 2; return range(n).map(i => i < h ? [n
 const DEF = {
   /* ---------- Boards ---------- */
   uno: {
-    name: 'Uno board', cat: 'Boards', big: 1, ref: 'A', pins: unoPins, body: [0, 0, 21, 16], tags: 'arduino microcontroller code', about: 'Runs your code. Its pins control and read the circuit.'
+    name: 'Uno board', cat: 'Boards', big: 1, brain: 1, ref: 'A', pins: unoPins, body: [0, 0, 21, 16], tags: 'arduino microcontroller code', about: 'Runs your code. Its pins control and read the circuit.'
   },
   bb: {
     name: 'Breadboard', cat: 'Boards', big: 1, pins: bbPins, body: [0, 0, 31, 19], tags: 'prototype board', about: 'Holes in the same short column are connected, and so is each long rail.'
@@ -125,7 +125,7 @@ const DEF = {
 const SWAP = { res: [['1', '2']], load: [['1', '2']], ldr: [['1', '2']], tr: [['AC1', 'AC2']], btn: [['L1', 'R1'], ['L2', 'R2']] };
 const nice = q => {
   const { p, n } = q, d = DEF[p.t];
-  if (p.t === 'uno') { const s = n.replace(/^GND\d/, 'GND'); return /^D(3|5|6|9|10|11)$/.test(s) ? s + ' (PWM)' : s }
+  if (d.brain) { const s = n.replace(/^(GND|RST)\d/, '$1'); return /^D(3|5|6|9|10|11)$/.test(s) ? s + ' (PWM)' : s }
   if (p.t === 'bb') return /^[tb][np]/.test(n) ? (n[0] === 't' ? 'top ' : 'bottom ') + (n[1] === 'n' ? '− rail' : '+ rail') : n;
   if (p.t === 'btn') return 'Button ' + (n[0] === 'L' ? 'left' : 'right') + ' side';
   if (p.t === 'dio') return n === 'A' ? 'Diode + leg' : 'Diode striped leg';

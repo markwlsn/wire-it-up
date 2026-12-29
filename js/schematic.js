@@ -21,27 +21,27 @@ const Schematic = (() => {
 
   function build() {
     const f = netlist(), u = uno(), names = refs(), parts = S.parts.filter(p => p.t !== 'bb'), cnt = new Map(), bat = kind('bat')[0], tr = kind('tr')[0];
-    for (const q of pinMap.values()) if (q.p.t !== 'bb' && !(q.p.t === 'uno' && /^S[DC][AL]$/.test(q.n))) { const k = f(q.key); (cnt.get(k) || cnt.set(k, new Set()).get(k)).add(q.p.id + (q.p.t === 'uno' ? q.n : '')) } const busy = key => cnt.get(f(key)).size > 1;
+    for (const q of pinMap.values()) if (q.p.t !== 'bb' && !(DEF[q.p.t].brain && /^S[DC][AL]$/.test(q.n))) { const k = f(q.key); (cnt.get(k) || cnt.set(k, new Set()).get(k)).add(q.p.id + (DEF[q.p.t].brain ? q.n : '')) } const busy = key => cnt.get(f(key)).size > 1;
     const pw = new Map(); if (bat) { pw.set(f(bat.id + ':+'), valueOf(bat)); pw.set(f(bat.id + ':−'), 'GND') } if (u) { pw.set(f(u.id + ':5V'), '5V'); pw.set(f(u.id + ':3V3'), '3V3'); pw.set(f(u.id + ':GND1'), 'GND') }
     if (tr && !u && !bat) { const d = kind('dio'), ac = [f(tr.id + ':AC1'), f(tr.id + ':AC2')]; for (const x of d) for (const y of d) if (x !== y && f(x.id + ':A') === f(y.id + ':A') && !ac.includes(f(x.id + ':A'))) pw.set(f(x.id + ':A'), 'GND') }
     const it = parts.map(p => {
       const o = { p, ref: names[p.id], val: valueOf(p), pins: [], flip: false };
       if (TWO[p.t]) { o.two = true; o.w = 6; o.h = 2; o.base = TWO[p.t].map((n, i) => ({ n, x: i * 6, y: 0, side: i ? 1 : -1 })) }
       else {
-        let l, r; if (p.t === 'uno') { const on = unoPins.map(q => q[0]).filter(n => !/^(GND[23]|SDA|SCL|IOREF|RESET|AREF|VIN)$/.test(n) && busy(p.id + ':' + n)); l = on.filter(n => /^(5V|3V3|GND1)$/.test(n)); r = on.filter(n => /^D/.test(n)).sort((a, b) => b.slice(1) - a.slice(1)).concat(on.filter(n => /^A/.test(n))); if (!l.length && !r.length) l = ['5V', 'GND1'] }
+        let l, r; if (DEF[p.t].brain) { const on = unoPins.map(q => q[0]).filter(n => !/^(GND[23]|SDA|SCL|IOREF|RESET|RST2?|AREF|VIN)$/.test(n) && busy(p.id + ':' + n)); l = on.filter(n => /^(5V|3V3|GND1)$/.test(n)); r = on.filter(n => /^D/.test(n)).sort((a, b) => b.slice(1) - a.slice(1)).concat(on.filter(n => /^A/.test(n))); if (!l.length && !r.length) l = ['5V', 'GND1'] }
         else if (p.t === 'ic') { l = []; r = []; for (const [q, ...i] of gatePins(p.v)) if ([q, ...i].some(n => busy(p.id + ':' + n))) { i.forEach(n => l.push(String(n))); r.push(String(q)); while (r.length < l.length) r.push(null) } l.push('14', '7') } else[l, r] = BOX[p.t];
-        o.h = Math.max(l.length, r.length, 1) * 2 + 1; o.w = p.t === 'uno' ? 10 : p.t === 'npn' ? 4 : 8; o.base = [...l.map((n, i) => n && ({ n, x: -1, y: 1.5 + i * 2 | 0, side: -1 })), ...r.map((n, i) => n && ({ n, x: o.w + 1, y: 1.5 + i * 2 | 0, side: 1 }))].filter(Boolean);
+        o.h = Math.max(l.length, r.length, 1) * 2 + 1; o.w = DEF[p.t].brain ? 10 : p.t === 'npn' ? 4 : 8; o.base = [...l.map((n, i) => n && ({ n, x: -1, y: 1.5 + i * 2 | 0, side: -1 })), ...r.map((n, i) => n && ({ n, x: o.w + 1, y: 1.5 + i * 2 | 0, side: 1 }))].filter(Boolean);
       } return o;
     });
     const by = new Map(it.map(o => [o.p.id, o])), sig = k => { const n = f(k); return pw.has(n) || !busy(k) ? null : n };
     /* columns: distance from the Uno (or the supply) through signal nets */
-    const root = it.find(o => o.p.t === 'uno') || it.find(o => o.p.t === 'tr') || it.find(o => o.p.t === 'ic' || o.p.t === 'ne555') || it.find(o => o.p.t !== 'bat') || it[0]; if (!root) return { it, pw, f, busy };
+    const root = it.find(o => DEF[o.p.t].brain) || it.find(o => o.p.t === 'tr') || it.find(o => o.p.t === 'ic' || o.p.t === 'ne555') || it.find(o => o.p.t !== 'bat') || it[0]; if (!root) return { it, pw, f, busy };
     const members = new Map(); for (const o of it) for (const q of o.base) { const n = sig(o.p.id + ':' + q.n); if (n) (members.get(n) || members.set(n, []).get(n)).push([o, q]) }
     const seenN = new Set(), order = [[root, 0, null]]; root.col = 0; for (let i = 0; i < order.length; i++) { const [o, c] = order[i]; for (const q of o.base) { const n = sig(o.p.id + ':' + q.n); if (!n || seenN.has(n)) continue; seenN.add(n); for (const [m, mq] of members.get(n) || []) if (m.col === undefined) { m.col = c + 1; m.from = [o, q]; m.via = mq; order.push([m, c + 1]) } } }
     let rest = it.filter(o => o.col === undefined); const maxC = Math.max(0, ...it.map(o => o.col || 0)); const place = (o, x, y) => { o.x = x; o.y = y };
     const width = c => Math.max(6, ...it.filter(o => o.col === c).map(o => o.w)); const colX = [0]; for (let c = 1; c <= maxC; c++)colX[c] = colX[c - 1] + width(c - 1) + 8; place(root, 0, 0);
     for (let c = 1; c <= maxC; c++) {
-      const list = order.filter(([o]) => o.col === c).map(([o]) => o), used = []; for (const o of list) { if (o.two && o.via === o.base[1]) o.flip = true; else if (!o.two && o.via.side > 0 && !['npn', 'uno'].includes(o.p.t)) o.flip = true; const [po, pq] = o.from, want = po.y + pq.y - (o.two ? 0 : o.via.y); let y = want; const top = o.two ? /led|ldr/.test(o.p.t) ? 3.3 : 2.3 : 2, bot = o.two ? 2.4 : o.h + 2; for (let k = 0; used.some(([a, b]) => y - top < b && y + bot > a); k++)y = want + (k >> 1) + 1; used.push([y - top, y + bot]); place(o, colX[c], Math.round(y)) }
+      const list = order.filter(([o]) => o.col === c).map(([o]) => o), used = []; for (const o of list) { if (o.two && o.via === o.base[1]) o.flip = true; else if (!o.two && o.via.side > 0 && o.p.t !== 'npn' && !DEF[o.p.t].brain) o.flip = true; const [po, pq] = o.from, want = po.y + pq.y - (o.two ? 0 : o.via.y); let y = want; const top = o.two ? /led|ldr/.test(o.p.t) ? 3.3 : 2.3 : 2, bot = o.two ? 2.4 : o.h + 2; for (let k = 0; used.some(([a, b]) => y - top < b && y + bot > a); k++)y = want + (k >> 1) + 1; used.push([y - top, y + bot]); place(o, colX[c], Math.round(y)) }
     }
     const ys = it.filter(o => o.x !== undefined).map(o => o.y + (o.two ? 2 : o.h)); let bx = 0, by2 = Math.max(6, ...ys) + 4; for (const o of rest) { place(o, bx, by2 + (o.two ? 1 : 0)); bx += o.w + 7; if (bx > 50) { bx = 0; by2 += 10 } }
     for (const o of it) { const m = S.sch && S.sch[o.p.id]; if (m) { o.x = m[0]; o.y = m[1]; if (m[2] !== undefined) o.flip = !!m[2] } o.pins = o.base.map(q => ({ ...q, x: o.x + (o.flip ? o.w - q.x : q.x), y: o.y + q.y, side: o.flip ? -q.side : q.side, key: o.p.id + ':' + q.n })) }

@@ -431,6 +431,115 @@ void loop() {
   delay(100);
 }
 `, tries: ['Use now.twelveHour() instead of now.hour().', 'Show minutes and seconds.', 'Add a buzzer that beeps every hour.']
+  },
+  {
+    id: 'phone', title: 'Lights from your phone', about: 'Send letters over Bluetooth to switch two lights.', steps: [
+      { t: 'Add two lights', p: [...cell('1', 5, 'red').p, ...cell('2', 11, 'green').p], w: ['L1:−-bn7', 'L2:−-bn13', GNDLOW, 'U:D9-a5', 'U:D10-a11'], why: 'The same two lights as before. Only the way you control them is new.' },
+      { t: 'Connect the Bluetooth module', p: [['T', 'bt', 0, 0, 0, null, 14, 28]], w: ['U:5V-T:VCC', 'U:GND1-T:GND', 'U:D2-T:TXD', 'U:D3-T:RXD'], why: 'TX talks and RX listens, so the wires cross: TXD of the module goes to the pin where the Uno listens.' },
+      { t: 'Listen for letters', code: 1, why: 'Every letter from the phone arrives as one character. The sketch decides what it means.' }],
+    code: `#include <SoftwareSerial.h>
+
+SoftwareSerial phone(2, 3);  // the Uno's RX, then its TX
+const int red = 9, green = 10;
+
+void setup() {
+  phone.begin(9600);
+  pinMode(red, OUTPUT);
+  pinMode(green, OUTPUT);
+}
+
+void loop() {
+  if (!phone.available()) return;
+  char c = phone.read();
+  if (c == 'r') {
+    digitalWrite(red, !digitalRead(red));
+    phone.println("red changed");
+  }
+  if (c == 'g') {
+    digitalWrite(green, !digitalRead(green));
+    phone.println("green changed");
+  }
+  if (c == '0') {
+    digitalWrite(red, LOW);
+    digitalWrite(green, LOW);
+    phone.println("all off");
+  }
+}
+`, tries: ['Power on, click the module, type r and press Send.', 'Make the letter b blink both lights.', 'Send a temperature back to the phone.']
+  },
+  {
+    id: 'card', title: 'Card lock', about: 'Only the right card opens the door.', steps: [
+      { t: 'Connect the card reader', p: [['C', 'rfid', 0, 0, 0, null, 6, 28]], w: ['U:3V3-C:3.3V', 'U:GND1-C:GND', 'U:D9-C:RST', 'U:D10-C:SDA', 'U:D11-C:MOSI', 'U:D12-C:MISO', 'U:D13-C:SCK'], why: 'This reader runs on 3.3 V. D11, D12 and D13 are the fast SPI pins of the Uno.' },
+      { t: 'Add the bolt', p: [['M', 'servo', 0, 0, 0, null, 31, 29]], w: [V5, GNDLOW, 'M:V+-bp4', 'M:GND-bn3', 'U:D3-M:SIG'], why: 'The servo turns the bolt: 0° is locked and 90° is open.' },
+      { t: 'Choose the card', code: 1, why: 'Every card has its own number. The sketch compares it with the one that may come in.' }],
+    code: `#include <SPI.h>
+#include <MFRC522.h>
+#include <Servo.h>
+
+MFRC522 reader(10, 9);
+Servo bolt;
+const String friendly = "BD31152B";  // the blue tag
+
+void setup() {
+  Serial.begin(9600);
+  SPI.begin();
+  reader.PCD_Init();
+  bolt.attach(3);
+  bolt.write(0);
+  Serial.println("Hold a card near the reader");
+}
+
+void loop() {
+  if (!reader.PICC_IsNewCardPresent() || !reader.PICC_ReadCardSerial()) return;
+  String id = "";
+  for (byte i = 0; i < reader.uid.size; i++) {
+    if (reader.uid.uidByte[i] < 16) id += "0";
+    id += String(reader.uid.uidByte[i], HEX);
+  }
+  id.toUpperCase();
+  Serial.println(id);
+  if (id == friendly) {
+    bolt.write(90);
+    delay(2000);
+    bolt.write(0);
+  }
+  reader.PICC_HaltA();
+}
+`, tries: ['Click the reader and choose the white card. What happens?', 'Let both cards in.', 'Count how many times each card was used.']
+  },
+  {
+    id: 'logger', title: 'Temperature logger', about: 'Saves a reading every second, like a small weather station.', steps: [
+      { t: 'Add the probe', p: [['T', 'ds18', 0, 0, 0, null, 9, 28]], w: ['U:5V-T:VCC', 'U:GND1-T:GND', 'U:D2-T:DATA'], why: 'One data wire is enough, because every probe has its own address.' },
+      { t: 'Add the SD card', p: [['K', 'sd', 0, 0, 0, null, 29, 28]], w: [V5, GNDLOW, 'K:VCC-bp4', 'K:GND-bn3', 'U:D10-K:CS', 'U:D11-K:MOSI', 'U:D12-K:MISO', 'U:D13-K:SCK'], why: 'The card keeps its files when the power is off.' },
+      { t: 'Save the readings', code: 1, why: 'Commas between the values make a CSV file, which opens in any spreadsheet.' }],
+    code: `#include <SPI.h>
+#include <SD.h>
+#include <OneWire.h>
+#include <DallasTemperature.h>
+
+OneWire wire(2);
+DallasTemperature probe(&wire);
+
+void setup() {
+  Serial.begin(9600);
+  probe.begin();
+  if (!SD.begin(10)) Serial.println("Can't find the SD card");
+}
+
+void loop() {
+  probe.requestTemperatures();
+  float t = probe.getTempCByIndex(0);
+  File file = SD.open("temp.csv", FILE_WRITE);
+  if (file) {
+    file.print(millis() / 1000);
+    file.print(",");
+    file.println(t);
+    file.close();
+  }
+  Serial.println(t);
+  delay(1000);
+}
+`, tries: ['Click the SD card and press See files.', 'Save only when the temperature changes.', 'Add the time from a clock module.']
   }
 ];
 
