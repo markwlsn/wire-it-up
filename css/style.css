@@ -19,9 +19,9 @@ h1{font-size:24px;line-height:1.05;margin:0 8px 0 0;font-weight:700}
 #run{background:var(--run);color:#0d2238;font-weight:700;padding:0 18px}#run[aria-pressed=true]{background:#ff7a1a;color:#1c0d00}
 
 main{flex:1;min-height:0;display:flex}
-#drawer{width:184px;flex:none;display:flex;flex-direction:column;padding:0 8px 8px 12px}
+#drawer{width:196px;flex:none;display:flex;flex-direction:column;padding:0 8px 8px 12px}
 #find{width:100%;margin-bottom:6px;flex:none}
-#parts{overflow:auto;flex:1}#parts h2{font-size:14px;margin:10px 4px 4px;color:var(--mute);font-weight:500}
+#parts{overflow:auto;flex:1;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:#2b4a6b transparent}#parts h2{font-size:14px;margin:10px 4px 4px;color:var(--mute);font-weight:500}
 .part{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;margin-bottom:4px;padding:3px 8px;text-align:left;font-size:14px;line-height:1.15;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .part svg{width:36px;height:32px;flex:none;pointer-events:none}
 #center{flex:1;display:flex;flex-direction:column}
@@ -69,11 +69,11 @@ details{border-top:1px solid var(--line);padding:8px 0}summary{cursor:pointer;fo
 dialog{border:0;border-radius:14px;background:var(--bar);color:var(--ink);padding:18px;width:min(520px,calc(100vw - 32px));max-height:85vh}dialog::backdrop{background:#0d223899}dialog h2{margin:0 0 10px;font-size:20px}dialog textarea{width:100%;height:76px;font:14px var(--mono);background:var(--soft);color:var(--ink);border:0;border-radius:9px;padding:8px}
 .file{display:flex;gap:6px;margin-bottom:6px}.file button:first-child{flex:1;text-align:left}
 @media(pointer:coarse){#nums,#hl,#src{font-size:16px;line-height:22px}}
-@media(max-width:1180px){#side{width:330px}#drawer{width:166px}}
+@media(max-width:1180px){#side{width:330px}#drawer{width:180px}}
 @media(max-width:1000px){
   header{padding:6px 12px;gap:6px}h1{font-size:20px;margin:0}header button{padding:0 9px;font-size:14px}#views button{padding:0 9px}#run{padding:0 12px}#side:has(#p-code:not([hidden])){height:58%}
   main{flex-direction:column}#drawer{width:auto;flex-direction:row;gap:8px;padding:0 12px 6px}#find{width:128px;margin:0}
-  #parts{display:flex;gap:4px;overflow-x:auto}#parts h2{display:none}.part{width:auto;flex:none;margin:0;min-height:38px;touch-action:pan-x;white-space:nowrap}
+  #parts{display:flex;gap:4px;overflow-x:auto;overflow-y:hidden}#parts h2{display:none}.part{width:auto;flex:none;margin:0;min-height:38px;touch-action:pan-x;white-space:nowrap}
   #side{width:auto;height:46%;padding:8px 12px 0}footer{min-height:0;max-height:52px;padding:5px 12px}#help{display:none}
   #zoom button{min-height:36px}#ins{bottom:56px}
 }
