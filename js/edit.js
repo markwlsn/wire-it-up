@@ -183,8 +183,10 @@ const duplicate = () => { const was = clip; if (copyOut()) { paste(); clip = was
 function nudge(dx, dy) { const ids = chosen().filter(i => part(i)); if (!ids.length) return; startDrag(ids, part(ids[0]), 0, 0, pack()); const d = drag; drag = null; d.tx = dx; d.ty = dy; const [x, y] = landing(d); if (!x && !y) return; smoothly(() => { d.items.forEach(p => { p.x += x; p.y += y }); reroute([...touching(d.ids), ...crossing(d.ids)]); commit(d.before) }, 130) }
 
 /* ---------- Mouse, pen and touch ---------- */
-const pts = new Map(); let pinch = null, slip = null, raf = 0, last = null, downPin = null, pressId = null;
-const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; const [x, y, t] = last; if (draw) { preview(x, y); marks(); tip(); return } if (drag) return moveDrag(x, y); const h = hit(x, y, t), was = hover; hover = h.pin || (h.loose ? h.plug.b : null); cv.style.cursor = space ? 'grab' : probing || boxMode ? 'crosshair' : h.loose ? 'crosshair' : h.plug ? 'grab' : h.pin ? 'crosshair' : h.wire ? (nearSeg(h.wire, x, y).flat ? 'ns-resize' : 'ew-resize') : h.part ? (sim.on && h.part.t === 'btn' ? 'pointer' : 'grab') : 'default'; if (was !== hover) marks(); tip() }) };
+const pts = new Map(); let pinch = null, slip = null, raf = 0, last = null, downPin = null, playing = null;
+/* Using a part while the circuit runs: pressing a button or a key, moving a joystick */
+const hand = (p, x, y, on, first) => { if (DEF[p.t].play(p, x - p.x, y - p.y, on, first) === false) return false; rebuild(); if (page === 'build') paint(); return true }, letGo = () => { const p = playing; playing = null; if (sim.on) hand(p, 0, 0, false); render() };
+const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; const [x, y, t] = last; if (draw) { preview(x, y); marks(); tip(); return } if (drag) return moveDrag(x, y); const h = hit(x, y, t), was = hover; hover = h.pin || (h.loose ? h.plug.b : null); cv.style.cursor = space ? 'grab' : probing || boxMode ? 'crosshair' : h.loose ? 'crosshair' : h.plug ? 'grab' : h.pin ? 'crosshair' : h.wire ? (nearSeg(h.wire, x, y).flat ? 'ns-resize' : 'ew-resize') : h.part ? (sim.on && DEF[h.part.t].play ? 'pointer' : 'grab') : 'default'; if (was !== hover) marks(); tip() }) };
 const grabView = e => { viewStop(); slip = { x: e.clientX, y: e.clientY, t: e.timeStamp, v: [0, 0] }; cv.style.cursor = 'grabbing' };
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => {
@@ -197,20 +199,19 @@ cv.addEventListener('pointerdown', e => {
   if (h.plug) { draw = { a: h.keep, cells: [], re: h.plug, grab: h.loose && corners(h.plug.cells) }; downPin = [x, y]; choose([]); indexPins(); buildCost(); buildOcc(new Set([h.plug])); preview(x, y); inspector(); marks(); return } choose([]);
   if (h.pin) { indexPins(); buildCost(); buildOcc(new Set()); draw = { a: h.pin, cells: [] }; downPin = [x, y] }
   else if (h.wire) { sel = h.wire.id; const twice = tapped.id === sel && e.timeStamp - tapped.t < 400; tapped = { id: sel, t: e.timeStamp }; if (twice) { tapped = {}; autoPath(); return } startSlide(h.wire, x, y, pack()) }
-  else if (h.part && sim.on && h.part.t === 'btn') { pressId = h.part.id; pressed.add(pressId); rebuild() } else if (h.part) { sel = h.part.id; startDrag([sel], h.part, x, y, pack()) } else if (touch) grabView(e); else return startBand(e, x, y); marks(); inspector();
+  else if (h.part && sim.on && DEF[h.part.t].play && hand(h.part, x, y, true, true)) playing = h.part; else if (h.part) { sel = h.part.id; startDrag([sel], h.part, x, y, pack()) } else if (touch) grabView(e); else return startBand(e, x, y); marks(); inspector();
 });
 cv.addEventListener('pointermove', e => {
   if (e.isPrimary !== false) pointer = [e.clientX, e.clientY]; if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
   if (pinch && pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; view.x += x - pinch.x; view.y += y - pinch.y; zoom(d / pinch.d, x, y, true); pinch = { d, x, y }; return }
   if (slip) { const dx = e.clientX - slip.x, dy = e.clientY - slip.y, dt = Math.max(4, e.timeStamp - slip.t) / 1000; view.x += dx; view.y += dy; slip = { x: e.clientX, y: e.clientY, t: e.timeStamp, v: [slip.v[0] * .6 + dx / dt * .4, slip.v[1] * .6 + dy / dt * .4] }; pan(); tip(); return }
-  if (band) return moveBand(); last = [...at(e), e.pointerType === 'touch']; later();
+  if (playing) { hand(playing, ...at(e), true); return } if (band) return moveBand(); last = [...at(e), e.pointerType === 'touch']; later();
 });
 cv.addEventListener('pointerup', e => {
   pts.delete(e.pointerId); if (pinch) { if (!pts.size) pinch = null; return } if (slip) { const s = slip; slip = null; cv.style.cursor = space ? 'grab' : ''; if (e.timeStamp - s.t < 60 && Math.hypot(...s.v) > 160 && !calm.matches) { drift = s.v; viewLoop() } return } if (band) return endBand(e);
-  if (pressId) { pressed.delete(pressId); pressId = null; rebuild(); render() }
-  if (draw && downPin) { const [x, y] = at(e); if (Math.hypot(x - downPin[0], y - downPin[1]) > .6) putDown(x, y, true); else if (draw.grab) { draw.fix = draw.grab; buildOcc(new Set()); preview(x, y); marks() } } downPin = null; if (drag && (last || drag.moved)) moveDrag(...at(e)); endDrag();
+  if (playing) letGo();   if (draw && downPin) { const [x, y] = at(e); if (Math.hypot(x - downPin[0], y - downPin[1]) > .6) putDown(x, y, true); else if (draw.grab) { draw.fix = draw.grab; buildOcc(new Set()); preview(x, y); marks() } } downPin = null; if (drag && (last || drag.moved)) moveDrag(...at(e)); endDrag();
 });
-cv.addEventListener('pointercancel', () => { pts.clear(); pinch = slip = draw = null; downPin = null; if (band) { band = null; $('band').className = '' } if (pressId) { pressed.delete(pressId); pressId = null; rebuild() } if (drag) cancelDrag(); marks() });
+cv.addEventListener('pointercancel', () => { pts.clear(); pinch = slip = draw = null; downPin = null; if (band) { band = null; $('band').className = '' } if (playing) letGo(); if (drag) cancelDrag(); marks() });
 cv.addEventListener('pointerleave', () => { if (!draw && !drag && hover) { hover = null; marks(); tip() } });
 cv.addEventListener('wheel', e => { e.preventDefault(); if (e.ctrlKey || Math.abs(e.deltaX) < 1) zoom(Math.exp(-e.deltaY * (e.ctrlKey && Math.abs(e.deltaY) < 40 ? .009 : .0016)), e.clientX, e.clientY); else { viewStop(); view.x -= e.deltaX; view.y -= e.deltaY; pan(); tip() } }, { passive: false });
 addEventListener('keyup', e => { if (e.key === ' ') { space = false; cv.style.cursor = '' } }); addEventListener('blur', () => { space = false });

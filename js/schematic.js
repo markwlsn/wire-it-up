@@ -13,8 +13,10 @@ const Schematic = (() => {
     buz: () => L('M0 0L1.6 0M4.4 0L6 0M1.6 -1L4.4 -1L4.4 1L1.6 1L1.6 -1') + text(3, .35, 'BZ', 'middle', 11), motor: () => L('M0 0L1.7 0M4.3 0L6 0') + C(3, 0, 1.3) + text(3, .35, 'M', 'middle', 13), bat: () => L('M0 0L2.5 0M3.5 0L6 0M2.5 -1.2L2.5 1.2M2.9 -.6L2.9 .6M3.2 -1.2L3.2 1.2M3.5 -.6L3.5 .6M1.4 -1.2L1.4 -.6M1.1 -.9L1.7 -.9'), tr: () => L('M0 0L1.7 0M4.3 0L6 0M2.1 0C2.4 -.9 2.8 -.9 3 0C3.2 .9 3.6 .9 3.9 0') + C(3, 0, 1.3)
   };
   const TWO = { res: ['1', '2'], load: ['1', '2'], ldr: ['1', '2'], led: ['+', '−'], dio: ['A', 'K'], cap: ['+', '−'], btn: ['L1', 'R1'], buz: ['+', '−'], motor: ['+', '−'], bat: ['+', '−'], tr: ['AC1', 'AC2'] };
+  for (const t in DEF) if (DEF[t].two) { TWO[t] = DEF[t].two; SYM[t] = SYM[DEF[t].sym] }
   /* Box symbols: which pins go on the left and right */
   const BOX = { pot: [['1', '2'], ['W']], sw: [['1', '2'], ['C']], rgb: [['R', 'G', 'B'], ['−']], reg: [['IN', 'GND'], ['OUT']], tmp: [['V+', 'GND'], ['OUT']], npn: [['B'], ['C', 'E']], sonar: [['VCC', 'TRIG', 'ECHO', 'GND'], []], dht: [['VCC', 'DATA', 'GND'], []], pir: [['VCC', 'OUT', 'GND'], []], servo: [['V+', 'SIG', 'GND'], []], lcd: [['VCC', 'SDA', 'SCL', 'GND'], []], ne555: [['VCC', 'RST', 'DIS', 'THR', 'TRIG'], ['OUT', 'CTL', 'GND']], seg: [['a', 'b', 'c', 'd', 'e', 'f', 'g', 'dp'], ['K1']] };
+  for (const t in DEF) if (DEF[t].mod && !DEF[t].two) BOX[t] = DEF[t].box || [DEF[t].pins.map(q => q[0]), []];
   const shown = n => n.replace(/^GND\d$/, 'GND').replace(/^K1$/, 'K').replace(/^D(\d)/, 'D$1');
 
   function build() {

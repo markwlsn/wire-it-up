@@ -296,6 +296,141 @@ void loop() {
       { t: 'Hold it at 5 V', p: [['Q', 'reg', 23, 'g', 2]], w: ['e23-f23', 'j22-bn22', 'j21-bp21'], run: 1, why: 'A flat 5 V line. The 7805 turns the extra voltage into heat, so its output stays steady.', tries: ['Set the capacitor to 47 µF. Can the 7805 still hold 5 V?'], pr: ['Q:OUT', 'Q:GND'] },
       { t: 'Power something', p: [['R', 'res', 29, 'f', 2, 220], ['L', 'led', 25, 'j', 0, 'red']], w: ['j29-bp29', 'L:−-bn26'], run: 1, why: 'You built a power supply. AC from the wall became steady DC that lights an LED.', pr: ['Q:OUT', 'Q:GND'] }],
     tries: ['Change the load to 22 Ω and watch the ripple grow.'], warn: 'Do not build the 220 V side at home. For a real build, start from a low-voltage AC adapter.'
+  },
+  {
+    id: 'lights8', title: 'Eight lights, three pins', about: 'A shift register gives the Uno more outputs.', steps: [
+      { t: 'Power the chip', p: [['S', 'hc595', 3, 'e', 0]], w: [V5, GNDLOW, 'bp29-tp29', 'bn28-tn28', 'a3-tp3', 'a9-tp9', 'a6-tn7', 'j10-bn10'], why: 'MR at 5 V means “don’t erase”. OE at GND means “outputs on”.' },
+      { t: 'Connect the Uno', w: ['U:D4-a5', 'U:D5-a7', 'U:D6-a8'], why: 'DS carries one bit at a time. SHCP pushes it into the chip. STCP shows all eight at once.' },
+      { t: 'Add eight lights', p: range(8).flatMap(i => cell(i + 1, 13 + i * 2, ['red', 'yellow', 'green', 'blue'][i >> 1]).p), w: [...range(8).map(i => `L${i + 1}:−-bn${[14, 16, 17, 20, 22, 23, 26, 28][i]}`), 'a4-a13', ...range(7).map(i => `j${3 + i}-a${15 + i * 2}`)], why: 'Every light still needs its own resistor.' },
+      { t: 'Send a pattern', code: 1, why: 'shiftOut() sends a whole byte. Each bit of the byte is one light.' }],
+    code: `const int data = 4, latch = 5, clock = 6;
+
+void show(byte lights) {
+  digitalWrite(latch, LOW);
+  shiftOut(data, clock, MSBFIRST, lights);
+  digitalWrite(latch, HIGH);  // now all eight change together
+}
+
+void setup() {
+  pinMode(data, OUTPUT);
+  pinMode(latch, OUTPUT);
+  pinMode(clock, OUTPUT);
+}
+
+void loop() {
+  for (int i = 0; i < 8; i++) {
+    show(1 << i);
+    delay(120);
+  }
+  for (int i = 6; i > 0; i--) {
+    show(1 << i);
+    delay(120);
+  }
+}
+`, tries: ['Show your own pattern: show(0b10101010);', 'Count from 0 to 255 in binary.', 'Take away the latch wire. What do you see?']
+  },
+  {
+    id: 'lock', title: 'Keypad lock', about: 'Type a secret code to open a door.', steps: [
+      { t: 'Connect the keypad', p: [['K', 'keypad', 0, 0, 0, null, 3, 27]], w: ['U:D9-K:R1', 'U:D8-K:R2', 'U:D7-K:R3', 'U:D6-K:R4', 'U:D5-K:C1', 'U:D4-K:C2', 'U:D3-K:C3', 'U:D2-K:C4'], why: 'Sixteen keys on eight wires. Each key joins one row to one column, and the Uno finds out which.' },
+      { t: 'Add the bolt', p: [['M', 'servo', 0, 0, 0, null, 24, 29]], w: [V5, GNDLOW, 'M:V+-bp4', 'M:GND-bn3', 'U:D10-M:SIG'], why: 'The servo turns the bolt: 0° is locked and 90° is open.' },
+      { t: 'Set the code', code: 1, why: 'Every key is added to what you typed so far. The # key checks it.' }],
+    code: `#include <Keypad.h>
+#include <Servo.h>
+
+const byte ROWS = 4, COLS = 4;
+char keys[ROWS][COLS] = {
+  {'1', '2', '3', 'A'},
+  {'4', '5', '6', 'B'},
+  {'7', '8', '9', 'C'},
+  {'*', '0', '#', 'D'}
+};
+byte rowPins[ROWS] = {9, 8, 7, 6};
+byte colPins[COLS] = {5, 4, 3, 2};
+Keypad keypad = Keypad(makeKeymap(keys), rowPins, colPins, ROWS, COLS);
+
+Servo bolt;
+const String secret = "1234";
+String typed = "";
+
+void setup() {
+  Serial.begin(9600);
+  bolt.attach(10);
+  bolt.write(0);
+  Serial.println("Type 1234, then #");
+}
+
+void loop() {
+  char key = keypad.getKey();
+  if (!key) return;
+  if (key == '#') {
+    if (typed == secret) {
+      Serial.println("Open!");
+      bolt.write(90);
+    } else {
+      Serial.println("Wrong code");
+      bolt.write(0);
+    }
+    typed = "";
+  } else if (key == '*') {
+    typed = "";
+    bolt.write(0);
+    Serial.println("Locked");
+  } else {
+    typed += key;
+    Serial.print("*");
+  }
+}
+`, tries: ['Change the secret code.', 'Lock it again by itself after 5 seconds.', 'Allow only three wrong tries.']
+  },
+  {
+    id: 'plant', title: 'Self-watering plant', about: 'A sensor decides when a pump runs.', steps: [
+      { t: 'Measure the soil', p: [['S', 'soil', 0, 0, 0, null, 10, 28]], w: ['U:5V-S:VCC', 'U:GND1-S:GND', 'U:A0-S:AO'], why: 'Wet soil gives a lower voltage than dry soil.' },
+      { t: 'Add the relay', p: [['K', 'relay', 0, 0, 0, null, 29, 28]], w: [V5, GNDLOW, 'K:VCC-bp3', 'K:GND-bn4', 'U:D7-K:IN'], why: 'A relay is a switch that the Uno can flip. It keeps the pump’s power away from the Uno.' },
+      { t: 'Connect the pump', p: [['V', 'bat', 0, 0, 0, 6, 53, 31], ['M', 'motor', 0, 0, 0, null, 42, 31]], w: ['V:+-K:COM', 'K:NO-M:+', 'M:−-V:−'], why: 'The motor stands in for a water pump. It only runs while the relay joins COM to NO.' },
+      { t: 'Water when dry', code: 1, why: 'Two limits, not one, stop the pump from switching on and off all the time.' }],
+    code: `const int soil = A0, pump = 7;
+
+void setup() {
+  Serial.begin(9600);
+  digitalWrite(pump, HIGH);  // this relay is off when its pin is HIGH
+  pinMode(pump, OUTPUT);
+}
+
+void loop() {
+  int wet = map(analogRead(soil), 604, 286, 0, 100);
+  if (wet < 30) digitalWrite(pump, LOW);   // dry: pump on
+  if (wet > 60) digitalWrite(pump, HIGH);  // wet: pump off
+  Serial.println(wet);
+  delay(300);
+}
+`, tries: ['Click the sensor and move Moisture below 30%.', 'Add a warning light for very dry soil.', 'Let the pump run for at most 5 seconds.']
+  },
+  {
+    id: 'clock', title: 'Digital clock', about: 'Shows the real time, even after a power cut.', steps: [
+      { t: 'Add the display', p: [['D', 'tm', 0, 0, 0, null, 10, 28]], w: ['U:5V-D:VCC', 'U:GND1-D:GND', 'U:D2-D:CLK', 'U:D3-D:DIO'], why: 'Its chip lights the 32 segments, so the Uno needs only two pins.' },
+      { t: 'Add the clock', p: [['C', 'rtc', 0, 0, 0, null, 30, 28]], w: [V5, GNDLOW, 'C:VCC-bp4', 'C:GND-bn5', 'U:A5-C:SCL', 'U:A4-C:SDA'], why: 'It has its own battery, so it keeps counting when the Uno is off.' },
+      { t: 'Show the time', code: 1, why: 'Hours × 100 + minutes puts the hours in the first two digits.' }],
+    code: `#include <Wire.h>
+#include <RTClib.h>
+#include <TM1637Display.h>
+
+RTC_DS3231 rtc;
+TM1637Display display(2, 3);
+
+void setup() {
+  rtc.begin();
+  display.setBrightness(5);
+}
+
+void loop() {
+  DateTime now = rtc.now();
+  int time = now.hour() * 100 + now.minute();
+  // the colon blinks once a second
+  byte colon = now.second() % 2 ? 0b01000000 : 0;
+  display.showNumberDecEx(time, colon, true);
+  delay(100);
+}
+`, tries: ['Use now.twelveHour() instead of now.hour().', 'Show minutes and seconds.', 'Add a buzzer that beeps every hour.']
   }
 ];
 

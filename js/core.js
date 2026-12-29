@@ -26,6 +26,7 @@ function connect(press, parts = S.parts, wires = S.wires, pins = parts === S.par
     if (p.t === 'btn') { join(k('L1'), k('L2')); join(k('R1'), k('R2')); if (press === true || press.has(p.id)) join(k('L1'), k('R1')) }
     if (p.t === 'sw' && p.c.on !== null) join(k('C'), k(p.c.on ? '2' : '1'));
     if (p.t === 'seg') join(k('K1'), k('K2'));
+    DEF[p.t].join?.(p, k, join, press);
     if (p.t === 'bb') for (const [n] of bbPins) { const m = n.match(/^([a-z]+)(\d+)$/), r = m[1]; if (r.length === 2) join(k(n), k(r + '1')); else join(k(n), k(('abcde'.includes(r) ? 'a' : 'f') + m[2])) }
   }
   for (const w of wires) isLoose(w) ? up.set(w.b, find(w.a)) : join(w.a, w.b);

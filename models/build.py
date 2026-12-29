@@ -25,7 +25,9 @@ PICS |= {
     'buz': (B.buz, (True,), (-.8, -4.6, 3.8, .5), {}), 'seg': (B.seg, (), (-.9, -.5, 4.9, 6.5), {}), 'dip14': (B.dip, (14,), (-.8, -.4, 6.8, 3.4), {}), 'dip8': (B.dip, (8,), (-.8, -.4, 3.8, 3.4), {}),
 }
 MODELS = {'led': (B.led, ('white',)), 'rgb': (B.rgb, ()), 'res': (B.res, ()), 'dio': (B.dio, ()), 'load': (B.load, ()), 'btn': (B.btn, ()), 'sw': (B.sw, ()), 'pot': (B.pot, ()), 'cap': (B.cap, ()), 'to92': (B.to92, ()), 'reg': (B.reg, ()), 'ldr': (B.ldr, ()), 'buz': (B.buz, ()), 'seg': (B.seg, ()), 'dip14': (B.dip, (14,)), 'dip8': (B.dip, (8,))}
+import parts_mods as X
 if G: PICS |= G.PICS; MODELS |= G.MODELS
+PICS |= X.PICS | {'dip16': (B.dip, (16,), (-.8, -.4, 7.8, 3.4), {})}; MODELS |= X.MODELS | {'dip16': (B.dip, (16,))}
 
 def clean(im, shadow):
     """Lighten the shadow and fade it out before the edge of the picture"""
