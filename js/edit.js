@@ -57,7 +57,7 @@ function zoom(f, cx, cy, now) {
   const k = Math.max(.25, Math.min(4, v.k * f)); f = k / v.k; lookAt({ x: cx - (cx - v.x) * f, y: cy - (cy - v.y) * f, k }, now);
 }
 function fit(now) {
-  if (page !== 'build') return (page === 'sch' ? Schematic : page === 'pcb' ? Pcb : View3D).fit(); const w = cv.clientWidth, h = cv.clientHeight - (cv.clientHeight > 420 ? 44 : 0); if (!w || h <= 0) return; const [x0, y0, x1, y1] = bounds(), W = (x1 - x0 + 4) * P, H = (y1 - y0 + 4) * P, k = Math.max(.42, Math.min(1.8, w / W, h / H)), v = { k, x: w / 2 - (x0 + x1) / 2 * P * k, y: h / 2 - (y0 + y1 - .6) / 2 * P * k };
+  if (page !== 'build') return (page === 'sch' ? Schematic : page === 'pcb' ? Pcb : View3D).fit(); const w = cv.clientWidth, h = cv.clientHeight - (cv.clientHeight > 420 ? 44 : 0); if (!w || h <= 0) return; let [x0, y0, x1, y1] = bounds(); for (const w of S.wires) for (const c of corners(w.cells || [])) { x0 = Math.min(x0, c[0] / 2); x1 = Math.max(x1, c[0] / 2); y0 = Math.min(y0, c[1] / 2); y1 = Math.max(y1, c[1] / 2) } const W = (x1 - x0 + 4) * P, H = (y1 - y0 + 4) * P, k = Math.max(.42, Math.min(1.8, w / W, h / H)), v = { k, x: w / 2 - (x0 + x1) / 2 * P * k, y: h / 2 - (y0 + y1 - .6) / 2 * P * k };
   if (W * k > w + 2) { const b = kind('bb')[0]; if (b) v.x = Math.min(12 - x0 * P * k, w - (b.x + 31.5) * P * k) } lookAt(v, now === true);
 }
 

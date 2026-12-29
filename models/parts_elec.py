@@ -72,3 +72,23 @@ PICS = {'glass': (glass, (), (-.4, -.9, 4.4, .9), {}), 'ccap': (ccap, (), (-.9, 
         'bridge': (bridge, (), (-1.1, -3.2, 4.1, .5), dict(lay=1, floor=-.5)), 'pdiode': (pdiode, (), (-.9, -3.1, 1.9, .5), _L), 'bar': (bar, (), (-.9, -.5, 9.9, 3.5), {}), 'rly': (rly, (), (-1.3, -1.9, 7.4, 5.2), dict(tilt=.3)), 'dip6': (B.dip, (6,), (-.8, -.4, 2.8, 3.4), {}), 'dip20': (B.dip, (20,), (-.8, -.4, 9.8, 3.4), {}),
         'lab': (lab, (), (-.6, -.9, 16.7, 11.5), dict(ppp=38, tilt=.6)), 'gen': (gen, (), (-.6, -.9, 16.7, 11.5), dict(ppp=38, tilt=.6)), 'trct': (trct, (), (-3.6, -.6, 15.6, 14.7), dict(ppp=40, tilt=.35)), 'solar': (solar, (), (-.6, -.9, 12.7, 15.9), dict(ppp=38, tilt=.6))}
 MODELS = {n: (f, a) for n, (f, a, b, o) in PICS.items()}
+# ---------- Logic trainer boards ----------
+from parts_mods import board, led as smdled, smd, soic, Z
+def lsw(M):
+    board(M, 11, 7.4, 'pcbblack', range(1, 11), ((.6, 1.5), (10.4, 1.5)))
+    for i in range(8):
+        x = 3 + i; M.box(x - .42, x + .42, 2.75, 5.85, Z, Z + .55, 'black', .06); M.box(x - .3, x + .3, 2.9, 5.7, Z + .5, Z + .56, 'hole', .02)
+    for i in range(8): x = 10 - i; M.box(x - .26, x + .26, 4.35, 5.65, Z + .5, Z + 1.05, 'white', .08, node=f't{i}')
+def lled(M):
+    board(M, 10, 7.4, 'pcbblack', range(1, 10), ((.5, 6.8), (9.5, 6.8)))
+    for i in range(8): x = 2 + i; M.lathe([(0, Z), (.36, Z), (.36, Z + .3)] + [(.34 * math.cos(math.radians(t)), Z + .3 + .34 * math.sin(math.radians(t))) for t in range(0, 91, 15)], 'ledred', (x, 3.75, 0), segs=28); smd(M, x, 5.0, .3, .55, Z)
+def pulser(M):
+    board(M, 6, 7.4, 'pcbblack', [2, 3, 4], ((.6, 6.8), (5.4, 6.8))); smdled(M, 1.1, 3.2); M.box(2.3, 4.5, 3.65, 5.85, Z, Z + 1.0, 'black', .1); M.cyl(.72, Z + .9, Z + 1.55, 'red', (3.4, 4.75), bev=.1); soic(M, 1.2, 4.6, 1.2, 1.1, 4, Z, .28)
+def dsw(M):
+    for x in range(8):
+        for y in (0, 3): M.box(x - .12, x + .12, y - .1, y + .1, -1.1, .5, 'tin', .02); M.box(x - .12, x + .12, *((0, .6) if y == 0 else (2.4, 3)), .42, .52, 'tin', .02)
+    M.box(-.5, 7.5, .4, 2.6, .15, 1.3, 'red', .06)
+    for x in range(8): M.box(x - .28, x + .28, .78, 2.22, 1.27, 1.305, 'hole', .02)
+def _b(w, h, **k): return (-.55, -.9, w + .7, h + .85), dict(ppp=44, **k)
+for _n, _f, _w in (('lsw', lsw, 11), ('lled', lled, 10), ('pulser', pulser, 6)): PICS[_n] = (_f, (), *_b(_w, 7.4)); MODELS[_n] = (_f, ())
+PICS['lsw'] = (lambda M: [lsw(M), None][1], (), *_b(11, 7.4)); PICS |= {'dsw': (dsw, (), (-.9, -.5, 7.9, 3.5), {}), 'dip24': (B.dip, (24,), (-.8, -.4, 11.8, 3.4), {})}; MODELS |= {'dsw': (dsw, ()), 'dip24': (B.dip, (24,))}

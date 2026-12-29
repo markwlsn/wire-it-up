@@ -26,10 +26,11 @@ for (let c = 1; c <= 30; c++) {
 }
 const GATES = {
   '7408': ['AND', (a, b) => a && b], '7432': ['OR', (a, b) => a || b], '7400': ['NAND', (a, b) => !(a && b)],
-  '7402': ['NOR', (a, b) => !(a || b)], '7486': ['XOR', (a, b) => a !== b], '7404': ['NOT', a => !a]
+  '7402': ['NOR', (a, b) => !(a || b)], '7486': ['XOR', (a, b) => a !== b], '7404': ['NOT', a => !a], '7266': ['XNOR', (a, b) => a === b], '7414': ['Schmitt NOT', a => !a],
+  '7410': ['3-input NAND', (a, b, c) => !(a && b && c)], '7411': ['3-input AND', (a, b, c) => a && b && c], '7427': ['3-input NOR', (a, b, c) => !(a || b || c)], '7420': ['4-input NAND', (a, b, c, d) => !(a && b && c && d)], '7421': ['4-input AND', (a, b, c, d) => a && b && c && d]
 };
 /* [output, input, input] pin numbers for each gate in the chip */
-const gatePins = v => v === '7404' ? [[2, 1], [4, 3], [6, 5], [8, 9], [10, 11], [12, 13]] : v === '7402' ? [[1, 2, 3], [4, 5, 6], [10, 8, 9], [13, 11, 12]] : [[3, 1, 2], [6, 4, 5], [8, 9, 10], [11, 12, 13]];
+const gatePins = v => /^74(10|11|27)$/.test(v) ? [[12, 1, 2, 13], [6, 3, 4, 5], [8, 9, 10, 11]] : /^742[01]$/.test(v) ? [[6, 1, 2, 4, 5], [8, 9, 10, 12, 13]] : v === '7266' ? [[3, 1, 2], [4, 5, 6], [10, 8, 9], [11, 12, 13]] : v === '7404' || v === '7414' ? [[2, 1], [4, 3], [6, 5], [8, 9], [10, 11], [12, 13]] : v === '7402' ? [[1, 2, 3], [4, 5, 6], [10, 8, 9], [13, 11, 12]] : [[3, 1, 2], [6, 4, 5], [8, 9, 10], [11, 12, 13]];
 const dip = (n, names) => { const h = n / 2; return range(n).map(i => i < h ? [names ? names[i] : String(i + 1), i, 3] : [names ? names[i] : String(i + 1), n - 1 - i, 0]) };
 
 const DEF = {
@@ -111,11 +112,11 @@ const DEF = {
     name: 'LCD 16x2 (I2C)', cat: 'Displays', big: 1, ref: 'DS', pins: [['GND', 2, 0], ['VCC', 3, 0], ['SDA', 4, 0], ['SCL', 5, 0]], body: [0, .6, 31, 13], tags: 'display screen text liquidcrystal', about: 'Shows two lines of 16 characters. Address 0x27.', pwr: ['VCC', 'GND', 4.5]
   },
   seg: {
-    name: '7-segment display', cat: 'Displays', ref: 'DS', pins: [['g', 0, 0], ['f', 1, 0], ['K1', 2, 0], ['a', 3, 0], ['b', 4, 0], ['e', 0, 6], ['d', 1, 6], ['K2', 2, 6], ['c', 3, 6], ['dp', 4, 6]], body: [-.5, .4, 4.5, 5.6], tags: 'number digit counter', about: 'Shows a digit. K legs go to GND, and each segment needs a resistor.'
+    name: '7-segment display', cat: 'Displays', ref: 'DS', pins: [['g', 0, 0], ['f', 1, 0], ['K1', 2, 0], ['a', 3, 0], ['b', 4, 0], ['e', 0, 6], ['d', 1, 6], ['K2', 2, 6], ['c', 3, 6], ['dp', 4, 6]], body: [-.5, .4, 4.5, 5.6], tags: 'number digit counter', about: 'Shows a digit. With a common cathode the K legs go to GND, with a common anode they go to 5 V. Each segment needs a resistor.', vals: { label: 'Type', opts: ['Common cathode', 'Common anode'], def: 'Common cathode' }
   },
   /* ---------- Chips ---------- */
   ic: {
-    name: 'Logic gate chip', cat: 'Chips', ref: 'U', pins: dip(14), body: [-.5, .4, 6.5, 2.6], tags: 'and or not nand nor xor 74hc 7408 digital', about: 'Four or six logic gates. Pin 14 is 5 V and pin 7 is GND.', vals: { label: 'Gate', opts: Object.keys(GATES), fmt: v => v + ' ' + GATES[v][0], def: '7408' }
+    name: 'Logic gate chip', cat: 'Chips', ref: 'U', pins: dip(14), body: [-.5, .4, 6.5, 2.6], tags: 'and or not nand nor xor xnor 74hc 74ls 7400 7402 7404 7408 7410 7411 7414 7420 7421 7427 7432 7486 7266 digital schmitt', about: 'Four or six logic gates. Pin 14 is 5 V and pin 7 is GND.', vals: { label: 'Gate', opts: Object.keys(GATES).sort(), fmt: v => v + ' ' + GATES[v][0], def: '7408' }
   },
   ne555: {
     name: '555 timer', cat: 'Chips', ref: 'U', pins: dip(8, ['GND', 'TRIG', 'OUT', 'RST', 'CTL', 'THR', 'DIS', 'VCC']), body: [-.5, .4, 3.5, 2.6], tags: 'ne555 oscillator blink clock pulse', about: 'Makes pulses and delays without any code.'
@@ -132,6 +133,7 @@ const nice = q => {
   if (p.t === 'res' || p.t === 'load' || p.t === 'ldr') return d.name + ' leg';
   if (p.t === 'ic') return p.v + ' pin ' + n + (n === '14' ? ' (VCC)' : n === '7' ? ' (GND)' : (g => g ? ' (output)' : ' (input)')(gatePins(p.v).some(g => g[0] === +n)));
   if (p.t === 'pot') return n === 'W' ? 'Potentiometer middle leg' : 'Potentiometer outer leg';
+  if (p.t === 'seg' && p.v === 'Common anode') return d.name + ' ' + n.replace(/^K\d/, 'shared leg (5 V)');
   return d.name.replace(' (I2C)', '') + ' ' + n.replace(/^K\d/, 'K (GND)');
 };
 const newPart = (t, x, y, id) => { const d = DEF[t], p = { id, t, x, y, r: 0 }; if (d.vals) p.v = d.vals.def; p.c = {}; for (const c of d.ctl || []) p.c[c.k] = c.def; return p };

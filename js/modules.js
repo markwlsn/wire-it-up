@@ -154,12 +154,7 @@ MOD.l298 = {
 const Q8 = range(8).map(i => 'Q' + i);
 MOD.hc595 = {
   name: 'Shift register 74HC595', cat: 'Chips', big: 0, ref: 'U', pins: dip(16, ['Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7', 'GND', 'Q7S', 'MR', 'SHCP', 'STCP', 'OE', 'DS', 'Q0', 'VCC']), body: [-.5, .4, 7.5, 2.6], tags: 'serial output expander more pins shiftout 595', about: 'Gives you 8 outputs from 3 pins. MR goes to 5V and OE goes to GND.', pwr: ['VCC', 'GND', 2], opt: [...Q8, 'Q7S'], slow: 1, box: [['VCC', 'DS', 'SHCP', 'STCP', 'MR', 'OE', 'GND'], [...Q8, 'Q7S']],
-  net: n => { const e = [...Q8, 'Q7S'].map(q => [n.R('VCC', q, 0), n.R(q, 'GND', 0)]), m = () => n.mem() || { sh: 0, out: 0 }; for (const k of ['MR', 'OE', 'DS', 'SHCP', 'STCP']) n.R(k, 'GND', 1e7); n.K(() => { const off = !n.on() || n.v('OE', 'GND') > 2.5; return (off ? -1 : m().out) + 1 + (m().sh >> 7 & 1) * 512 }, s => { const on = (s & 511) > 0, v = (s & 511) - 1 | (s & 512 ? 256 : 0); e.forEach(([hi, lo], i) => { const live = i === 8 || on, b = v >> i & 1; hi.g = live && b ? 1 / 45 : 0; lo.g = live && !b ? 1 / 45 : 0 }) }, () => m().out + ':' + (m().sh >> 7)) },
-  clock: (p, bd) => {
-    const m = bd.mem(p.id, () => ({ sh: 0, out: 0, was: [0, 0] })), k = n => p.id + ':' + n, sh = bd.pinOf(k('SHCP')), st = bd.pinOf(k('STCP')), ds = bd.pinOf(k('DS')), high = n => n >= 0 && bd.p[n].mode === 1 && bd.p[n].hi ? 1 : 0, from = kind('hc595').find(q => q !== p && bd.circ.f(q.id + ':Q7S') === bd.circ.f(k('DS'))), fixed = bd.circ.f(k('DS')) === bd.circ.f(uno().id + ':5V') ? 1 : 0;
-    /* look() reads the data pin of every chip before any of them shifts, so chips in a chain pass their bits along */
-    return { pins: [sh, st], look() { this.bit = from ? (bd.mem(from.id)?.sh ?? 0) >> 7 & 1 : ds >= 0 ? high(ds) : fixed }, tick() { const a = high(sh), b = high(st); if ((bd.circ.at(k('MR')) || 0) < 1.5) m.sh = 0; else if (a && !m.was[0]) m.sh = (m.sh << 1 | this.bit) & 255; if (b && !m.was[1]) m.out = m.sh; m.was = [a, b] } }
-  },
+  net: n => n.chip(CHIPS.hc595),
   mark: p => `<g ${flip(p, 57, 24)}>${label(58, 24, '74HC595', 10.5, '#c3c7cb')}${label(58, 33.5, 'SHIFT REGISTER', 6.5, '#9ba0a5')}</g>`, pic: 'dip16'
 };
 MOD.rtc = {

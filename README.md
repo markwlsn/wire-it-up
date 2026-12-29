@@ -12,11 +12,11 @@ Open `index.html` in a browser. There is nothing to install or build. The 3D vie
 
 ## What you can do
 
-- **Build.** 104 parts and modules, with wires that find their own neat path. Drag parts smoothly with their wires attached, draw a box to select several, and copy, paste or duplicate them. Slide any wire by hand to line it up, or leave its end loose on the mat and carry on later.
+- **Build.** 130 parts and modules, with wires that find their own neat path. Drag parts smoothly with their wires attached, draw a box to select several, and copy, paste or duplicate them. Slide any wire by hand to line it up, or leave its end loose on the mat and carry on later.
 - **Try any module in one click.** *Example* wires a sensor, display or motor to the Uno and loads a working sketch for it.
 - **Code.** Write Arduino sketches and run them on a simulated Uno, with a serial monitor and plotter. Mistakes are explained in plain words.
-- **Experiment.** 35 ready-made experiments for circuits and electronics classes. Each one opens wired and running, and shows what you measure next to what theory predicts.
-- **Measure.** Multimeter, two-channel oscilloscope with X-Y mode, frequency sweep (Bode plot), I-V curve tracer, and moving dots that show the current.
+- **Experiment.** 61 ready-made experiments for circuits, electronics, logic design and computer organization, up to a 4-bit computer you can program. Each one opens wired and running, and shows what you measure next to what theory predicts.
+- **Measure.** Multimeter, two-channel oscilloscope with X-Y mode, frequency sweep (Bode plot), I-V curve tracer, logic analyzer, and moving dots that show the current.
 - **Understand.** Warnings for shorts, backwards parts, missing resistors, overloaded pins and unpowered modules.
 - **Learn.** 20 step-by-step projects that check your wiring, 9 find-the-fault challenges, and calculators.
 - **Schematic.** Drawn from your wiring automatically.
@@ -30,13 +30,14 @@ Open `index.html` in a browser. There is nothing to install or build. The 3D vie
 | Boards | Uno, Nano, breadboard |
 | Basics | LED, resistor, electrolytic and ceramic capacitor, inductor, light bulb |
 | Diodes and transistors | Diodes (1N4007, 1N4148, Schottky, germanium), Zener, bridge rectifier, NPN, PNP, power NPN and PNP, MOSFETs (N and P), JFET, unijunction transistor, SCR, TRIAC, optocoupler |
-| Controls | Button, slide switch, potentiometer, joystick, 4x4 keypad, rotary encoder, touch sensor, tilt switch |
+| Controls | Button, slide switch, potentiometer, joystick, 4x4 keypad, rotary encoder, touch sensor, tilt switch, DIP switch, logic switches, clock module |
 | Sensors | Light, TMP36 and DS18B20 temperature, DHT11 humidity, HC-SR04 distance, PIR motion, soil moisture, water level, MQ-2 gas, flame, sound, infrared obstacle, line, pressure pad, MPU-6050 motion, BMP280 air pressure, HX711 weight, heartbeat, magnet, reed switch, TCS3200 color, vibration, ACS712 current, voltage, thermistor, photodiode, phototransistor |
-| Displays | RGB LED, 7-segment digit, 4-digit TM1637, 16x2 LCD (I2C or 16 pins), SSD1306 OLED, 8x8 LED matrix (MAX7219), traffic light, NeoPixel strip, LED bar, laser |
+| Displays | RGB LED, 7-segment digit, 4-digit TM1637, 16x2 LCD (I2C or 16 pins), SSD1306 OLED, 8x8 LED matrix (MAX7219), traffic light, NeoPixel strip, LED bar, logic lights, laser |
 | Wireless and storage | RC522 card reader, infrared remote, HC-05 Bluetooth with a phone, NEO-6M GPS, SD card |
 | Motors and sound | Servo, DC motor, 28BYJ-48 stepper, NEMA 17 stepper with A4988, L298N driver, MOSFET switch, relay module, bare 5 V relay, buzzer |
 | Power and signals | Battery, dual lab supply, signal generator, solar panel, transformers (one with a center tap), regulators (78xx, 79xx, LM317, 3.3 V), fuse, load resistor |
-| Chips | Logic gates (7400, 7402, 7404, 7408, 7432, 7486), 555 timer, 74HC595 shift register, DS3231 clock, op-amps (LM741, LM358, TL072, LM324), LM393 comparator |
+| Logic chips | Gates (7400, 7402, 7404, 7408, 7410, 7411, 7414, 7420, 7421, 7427, 7432, 7486, 7266), 74138 decoder, 74148 encoder, 74151 and 74157 multiplexers, 7447 and CD4511 digit drivers, 74283 adder, 7485 comparator, 74181 ALU, 7474 and 7476 flip-flops, 7490, 7493, 74161, 74192, 74193 and CD4017 counters, 74164, 74165, 74173, 74194 and 74595 registers, 16 × 4 RAM, 28C16 ROM |
+| Other chips | 555 timer, DS3231 clock, op-amps (LM741, LM358, TL072, LM324), LM393 comparator |
 
 ## Good to know
 
@@ -54,6 +55,7 @@ Plain JavaScript, with no build step. The part pictures and 3D models are alread
 | `js/parts.js` | Every part: pins, values and sliders |
 | `js/modules.js`, `js/modules2.js` | Plug-in modules. Each entry holds everything about one module: pins, electrical behaviour, markings, 3D motion and its example |
 | `js/components.js` | Transistors, op-amps, regulators, supplies and other electrical parts, in the same format |
+| `js/chips.js` | Logic chips, and the switches, lights and clock to test them |
 | `js/devices.js` | The equations behind diodes, transistors and MOSFETs |
 | `js/looks.js` | How parts look: their picture, plus markings and live details drawn on top |
 | `models/` | Python scripts that model every part in Blender |
@@ -83,6 +85,7 @@ With Node.js installed:
 
 ```
 node test/engine.js    # the simulator against theory
+node test/chips.js     # every logic chip against its datasheet
 node test/labs.js      # every experiment
 node test/names.js     # no two scripts declare the same name
 ```
@@ -103,7 +106,7 @@ env/bin/python models/build.py         # build everything, about 35 minutes
 - [ ] Real compiled sketches, using [avr8js](https://github.com/wokwi/avr8js) and a small helper app on the learner's own computer
 - [ ] Upload to a real Uno
 - [ ] Move the circuit engine and routers to Rust (WebAssembly)
-- [ ] Experiments for logic design, computer organization, microcontrollers and communications
+- [ ] Experiments for microcontrollers and communications
 - [ ] ESP32, ESP8266 and Mega, with Wi-Fi
 - [ ] More modules: MP3 player, nRF24L01 radio, fingerprint reader, servo driver, and a Wi-Fi module
 - [ ] Filipino and other languages

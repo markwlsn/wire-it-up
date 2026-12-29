@@ -11,7 +11,7 @@ class Circuit {
   /* o: {press, pins: 22 Uno pins, dead: Set of burnt parts, was: the circuit this one replaces, gmin} */
   constructor(o) {
     this.o = o; const f = this.f = connect(o.press), idx = this.idx = new Map(), dead = o.dead || new Set();
-    this.pins = o.pins || []; for (const l of ['R', 'D', 'C', 'L', 'E', 'I', 'Q', 'G', 'N', 'M', 'O', 'G555', 'K']) this[l] = [];
+    this.pins = o.pins || []; for (const l of ['R', 'D', 'C', 'L', 'E', 'I', 'Q', 'G', 'U', 'N', 'M', 'O', 'G555', 'K']) this[l] = []; this.beats = [];
     this.t = 0; this.cache = new Map(); this.span = 0; this.edges = []; this.trip = null; let slowest = 160;
     const node = k => { k = f(k); if (!idx.has(k)) idx.set(k, idx.size); return idx.get(k) };
     const two = (list, p, a, b, more) => { const e = { p, ka: p.id + ':' + a, kb: p.id + ':' + b, a: node(p.id + ':' + a), b: node(p.id + ':' + b), I: 0, sI: 0, sV: 0, sQ: 0, ...more }; list.push(e); this.edges.push([e.a, e.b]); return e };
@@ -28,7 +28,7 @@ class Circuit {
         case 'buz': R('+', '−', 250, { main: 1, buz: 1 }); break;
         case 'led': if (!dead.has(p.id)) D('+', '−', lightDiode(LEDS[p.v][1]), { led: 1 }); break;
         case 'rgb': if (!dead.has(p.id)) [['R', 2], ['G', 2.2], ['B', 3]].forEach(([k, v]) => D(k, '−', lightDiode(v), { led: 1 })); break;
-        case 'seg': if (!dead.has(p.id)) [...'abcdefg', 'dp'].forEach(k => D(k, 'K1', lightDiode(1.9), { led: 1 })); break;
+        case 'seg': if (!dead.has(p.id)) [...'abcdefg', 'dp'].forEach(k => p.v === 'Common anode' ? D('K1', k, lightDiode(1.9), { led: 1 }) : D(k, 'K1', lightDiode(1.9), { led: 1 })); break;
         case 'dio': D('A', 'K', JUNCTION[p.v] || JUNCTION['1N4007']); break;
         case 'cap': if (!dead.has(p.id)) charge(p, '+', '−', p.v * 1e-6, { main: 1 }); break;
         case 'bat': two(this.E, p, '+', '−', { v: () => p.v, r: p.v > 8 ? 1.5 : .4, main: 1, max: 2, why: 'The battery is shorted.' }); break;
@@ -50,7 +50,9 @@ class Circuit {
           K: (test, set, key, soft) => { this.K.push({ p, test, set, key, soft, st: undefined }) }, on: () => this.powered(p), v: (a, b) => this.V[node(p.id + ':' + a)] - this.V[node(p.id + ':' + b)], down: () => o.press === true || o.press.has(p.id), mem: make => o.board?.mem(p.id, make),
           J: (a, b, m, more) => D(a, b, m, more), C: (a, b, F, more) => charge(p, a, b, F, more), L: (a, b, H, r, more) => two(this.L, p, a, b, { H, r, i: 0, i1: 0, hi: 0, lo: 0, ...more }), bjt: (c, b, e, m, more) => bjt(p, c, b, e, m, more), src: (a, b, m) => { if (m.f) slowest = Math.min(slowest, 1e6 / m.f / 48); if (m.f || m.edge) this.ac = true; return two(this.E, p, a, b, { main: 1, ...m }) },
           I: (a, b, i) => two(this.I, p, a, b, { i }), fet: (d, g, s, m, more) => { const q = { p, m, kd: p.id + ':' + d, ks: p.id + ':' + s, d: node(p.id + ':' + d), g: node(p.id + ':' + g), s: node(p.id + ':' + s), vgs: 0, vds: 0, I: 0, sI: 0, sV: 0, main: 1, ...more }; this.M.push(q); near(q.d, q.s, q.g); return q },
-          op: (ip, im, out, vp, vn, m) => { const q = { p, kp: p.id + ':' + vp, kn: p.id + ':' + vn, ko: p.id + ':' + out, ip: node(p.id + ':' + ip), im: node(p.id + ':' + im), o: node(p.id + ':' + out), vp: node(p.id + ':' + vp), vn: node(p.id + ':' + vn), st: 1, I: 0, sI: 0, hi: 1.5, lo: 1.5, ro: 60, ...m }; this.O.push(q); near(q.o, q.vp, q.vn); near(q.vn, q.ip, q.im) }, reg: (i, g, o, m) => reg(p, i, g, o, m)
+          op: (ip, im, out, vp, vn, m) => { const q = { p, kp: p.id + ':' + vp, kn: p.id + ':' + vn, ko: p.id + ':' + out, ip: node(p.id + ':' + ip), im: node(p.id + ':' + im), o: node(p.id + ':' + out), vp: node(p.id + ':' + vp), vn: node(p.id + ':' + vn), st: 1, I: 0, sI: 0, hi: 1.5, lo: 1.5, ro: 60, ...m }; this.O.push(q); near(q.o, q.vp, q.vn); near(q.vn, q.ip, q.im) }, reg: (i, g, o, m) => reg(p, i, g, o, m), beat: f => { this.beats.push(f) },
+          /* A logic chip. m has the names of its pins and what it does, as in chips.js */
+          chip: m => { const u = { p, m, vcc: node(p.id + ':' + m.vcc), gnd: node(p.id + ':' + m.gnd), in: m.ins.map(k => { two(this.R, p, k, m.gnd, { g: 1e-7 }); return node(p.id + ':' + k) }), hi: m.outs.map(k => two(this.R, p, m.vcc, k, { g: 0 })), lo: m.outs.map(k => two(this.R, p, k, m.gnd, { g: 0 })), lv: m.ins.map(() => 0), was: null, q: m.q0 ?? 0, on: false, c: p.c }; this.U.push(u); return u }
         });
       }
     }
@@ -71,7 +73,7 @@ class Circuit {
     this.live = new Set(this.g.map(e => e.n)); for (let grew = true; grew;) { grew = false; for (const [a, b] of this.edges) if (this.live.has(a) !== this.live.has(b)) { this.live.add(a); this.live.add(b); grew = true } }
     if (o.was) {
       const w = o.was, twin = (l, k, copy) => this[l].forEach((c, i) => { const q = w[l].find(q => q.p.id === c.p.id && (k ? q[k] === c[k] : true)); if (q) copy(c, q) });
-      twin('C', 'ka', (c, q) => { c.v = c.v1 = q.v; c.hi = q.hi; c.lo = q.lo }); twin('L', 'ka', (c, q) => { c.i = c.i1 = q.i }); twin('G555', 0, (c, q) => { c.q = q.q }); twin('O', 'ko', (c, q) => { c.st = q.st }); twin('E', 'ka', (c, q) => { c.over = q.over; c.cc = q.cc }); if (this.K.length === w.K.length) this.K.forEach((k, i) => { if (k.p.id === w.K[i].p.id) k.set(k.st = w.K[i].st) });
+      twin('C', 'ka', (c, q) => { c.v = c.v1 = q.v; c.hi = q.hi; c.lo = q.lo }); twin('L', 'ka', (c, q) => { c.i = c.i1 = q.i }); twin('G555', 0, (c, q) => { c.q = q.q }); twin('O', 'ko', (c, q) => { c.st = q.st }); twin('U', 0, (c, q) => { c.q = q.q; c.was = q.was; c.lv = q.lv.slice(); c.on = q.on; q.hi.forEach((e, i) => { c.hi[i].g = e.g; c.lo[i].g = q.lo[i].g }) }); twin('E', 'ka', (c, q) => { c.over = q.over; c.cc = q.cc }); for (const l of ['G', 'K']) { const old = new Map(); for (const q of w[l]) (old.get(q.p.id) || old.set(q.p.id, []).get(q.p.id)).push(q); for (const c of this[l]) { const q = old.get(c.p.id)?.shift(); if (!q) continue; if (l === 'K') c.set(c.st = q.st); else if (c.st.length === q.st.length) { c.st = q.st.slice(); c.hi.g = q.hi.g; c.lo.g = q.lo.g } } }
       this.t = w.t; if (this.v5 && w.v5) this.v5.over = w.v5.over; for (const [k, i] of idx) { const j = w.idx.get(k); if (j !== undefined) this.V[i] = w.V[j] }
     }
   }
@@ -165,6 +167,12 @@ class Circuit {
       const vcc = V[x.vcc] - V[x.gnd], on = vcc > 2; x.ins.forEach((k, i) => { const r = (V[k] - V[x.gnd]) / (vcc || 1); if (r > .6) x.st[i] = true; else if (r < .4) x.st[i] = false });
       const out = on && !!x.fn(...x.st), hi = on && out ? 1 / 40 : 0, lo = on && !out ? 1 / 40 : 0; if (hi !== x.hi.g || lo !== x.lo.g) { x.hi.g = hi; x.lo.g = lo; change = true }
     }
+    /* Every chip reads its inputs before any output changes, so chips that share a clock pass their old values along */
+    for (const u of this.U) {
+      const vcc = V[u.vcc] - V[u.gnd], on = vcc > 2, m = u.m; if (!on) { if (u.on) { u.on = false; u.q = m.q0 ?? 0; u.was = null; for (const e of u.hi) e.g = 0; for (const e of u.lo) e.g = 0; change = true } continue }
+      for (let i = 0; i < u.in.length; i++) { const r = (V[u.in[i]] - V[u.gnd]) / vcc; if (r > .6) u.lv[i] = 1; else if (r < .4) u.lv[i] = 0 } const now = u.lv.slice(); if (m.step) u.q = m.step(u.q, now, u.was || now, u.c); u.was = now; u.on = true;
+      const o = m.out(u.q, now, u.c); for (let i = 0; i < u.hi.length; i++) { const v = o[i], h = v && !m.oc ? 1 / 40 : 0, l = v === 0 || v === false ? 1 / 40 : 0; if (h !== u.hi[i].g || l !== u.lo[i].g) { u.hi[i].g = h; u.lo[i].g = l; change = true } }
+    }
     for (const k of this.K) { const s = k.test(k.st); if (s !== k.st) { k.set(k.st = s); change = true } }
     return change;
   }
@@ -186,28 +194,30 @@ class Circuit {
       let dt = to - this.t, edge = false; if (this.timed) dt = Math.min(dt, this.h);
       for (const e of this.io) { const p = this.pins[e.i]; if (p && p.per && p.mode === 1) { const x = ((this.t - p.ph) % p.per + p.per) % p.per, d = p.duty * p.per, w = x < d - 1e-6 ? d - x : p.per - x; if (w > 1e-3 && w + 1e-3 <= dt) { dt = w + 1e-3; edge = true } } }
       if (this.ac) for (const e of this.E) if (e.edge) { const w = e.edge(this.t); if (w > 1e-6 && w <= dt) { dt = w + 1e-6; edge = true } }
+      for (const f of this.beats) { const w = f(this.t); if (w > 1e-6 && w + 1e-4 <= dt) { dt = w + 1e-4; edge = true } }
       this.step(dt); if (edge) { this.jump = true; this.h = Math.min(this.h, this.max / 16) }
     }
   }
   /* The voltages for the pins as they are right now, without moving time */
   settle() { if (!this.timed) this.lookup() }
-  states() { return { V: this.V.slice(), D: this.D.map(d => d.v), N: this.N.map(q => [q.vbe, q.vbc]), M: this.M.map(q => [q.vgs, q.vds, q.sw]), G: this.G.map(x => [x.hi.g, x.lo.g, x.st.slice()]), Q: this.Q.map(q => q.st), K: this.K.map(k => k.st), O: this.O.map(q => q.st), E: this.E.map(e => e.cc) } }
+  states() { return { V: this.V.slice(), D: this.D.map(d => d.v), N: this.N.map(q => [q.vbe, q.vbc]), M: this.M.map(q => [q.vgs, q.vds, q.sw]), G: this.G.map(x => [x.hi.g, x.lo.g, x.st.slice()]), Q: this.Q.map(q => q.st), K: this.K.map(k => k.st), O: this.O.map(q => q.st), E: this.E.map(e => e.cc), U: this.U.length ? this.U.map(u => [u.q, u.was, u.lv.slice(), u.on, u.hi.map(e => e.g), u.lo.map(e => e.g)]) : null } }
   recall(s) {
     this.V.set(s.V); this.D.forEach((d, i) => { d.v = s.D[i] }); this.N.forEach((q, i) => { [q.vbe, q.vbc] = s.N[i] }); this.M.forEach((q, i) => { [q.vgs, q.vds, q.sw] = s.M[i] }); this.G.forEach((x, i) => { [x.hi.g, x.lo.g] = s.G[i]; x.st = s.G[i][2].slice() });
+    if (s.U) this.U.forEach((u, i) => { const x = s.U[i]; u.q = x[0]; u.was = x[1]; u.lv = x[2].slice(); u.on = x[3]; u.hi.forEach((e, k) => { e.g = x[4][k] }); u.lo.forEach((e, k) => { e.g = x[5][k] }) });
     this.Q.forEach((q, i) => { q.st = s.Q[i] }); this.O.forEach((q, i) => { q.st = s.O[i] }); this.E.forEach((e, i) => { e.cc = s.E[i] }); this.K.forEach((k, i) => { if (k.st !== s.K[i]) k.set(k.st = s.K[i]) });
   }
   lookup() {
-    let key = ''; for (const e of this.io) { const p = this.pins[e.i]; key += !p || !p.mode ? 0 : p.mode === 2 ? 1 : this.high(p) ? 3 : 2 } for (const k of this.K) if (k.key) key += ',' + k.key();
+    let key = ''; for (const e of this.io) { const p = this.pins[e.i]; key += !p || !p.mode ? 0 : p.mode === 2 ? 1 : this.high(p) ? 3 : 2 } for (const k of this.K) key += ',' + (k.key ? k.key() : k.st); for (const x of this.G) key += x.hi.g ? 1 : 0; for (const u of this.U) key += ';' + (u.on ? u.q + '.' + u.was.join('') : '-');
     const hit = this.cache.get(key); if (hit) return this.recall(hit);
-    this.solve(0); if (this.E.length || this.G.length || this.K.length) this.solve(0); if (this.cache.size > 4000) this.cache.clear(); this.cache.set(key, this.states());
+    this.solve(0); if (this.E.length || this.G.length || this.K.length || this.U.length) this.solve(0); if (this.cache.size > 4000) this.cache.clear(); this.cache.set(key, this.states());
   }
   /* One step of at most dt. It is taken again with a shorter step when a switch flips in the middle of it, or the voltages bend too sharply */
   step(dt) {
     const { V } = this;
     if (!this.timed) this.lookup(); else {
-      const was = this.states(), some = (l, k) => this[l].some((q, i) => q.st !== was[k][i] && !q.soft);
+      const was = this.states(), chips = () => this.U.some((u, i) => u.hi.some((e, k) => e.g !== was.U[i][4][k])), some = (l, k) => this[l].some((q, i) => q.st !== was[k][i] && !q.soft);
       for (; ;) {
-        let ok = this.solve(dt), worst = 0; if (ok && dt > this.event && (some('O', 'O') || some('K', 'K') || this.G.some((x, i) => x.hi.g !== was.G[i][0]) || this.timers())) ok = false;
+        let ok = this.solve(dt), worst = 0; if (ok && dt > this.event && (some('O', 'O') || some('K', 'K') || this.G.some((x, i) => x.hi.g !== was.G[i][0]) || chips() || this.timers())) ok = false;
         if (ok && !this.jump && this.h1) {
           const r = dt / this.h1; for (const c of this.C) worst = Math.max(worst, Math.abs(V[c.a] - V[c.b] - c.v - (c.v - c.v1) * r) / (2e-5 + .01 * (c.hi - c.lo)));
           if (this.L.length) { const [a0, a1, a2] = this.weights(dt), k = 1e6 / dt; for (const l of this.L) { const i = (V[l.a] - V[l.b] - l.H * k * (a1 * l.i + a2 * l.i1)) / (l.r + l.H * k * a0); worst = Math.max(worst, Math.abs(i - l.i - (l.i - l.i1) * r) / (2e-8 + .01 * (l.hi - l.lo))) } } if (worst > 4 && dt > this.floor) ok = false;
@@ -217,7 +227,7 @@ class Circuit {
       }
       const [a0, a1, a2] = this.weights(dt), k = 1e6 / dt, track = (e, x) => { e.hi = Math.max(x, e.hi - (e.hi - x) * .02); e.lo = Math.min(x, e.lo + (x - e.lo) * .02) };
       for (const c of this.C) { const v = V[c.a] - V[c.b]; c.I = c.F * k * (a0 * v + a1 * c.v + a2 * c.v1); c.v1 = c.v; c.v = v; track(c, v) } for (const l of this.L) { const i = (V[l.a] - V[l.b] - l.H * k * (a1 * l.i + a2 * l.i1)) / (l.r + l.H * k * a0); l.i1 = l.i; l.I = l.i = i; track(l, i) }
-      this.h1 = dt; this.jump = some('O', 'O') || some('K', 'K') || some('Q', 'Q') || this.G.some((x, i) => x.hi.g !== was.G[i][0]) || this.timers(1); if (this.jump) this.h = Math.min(this.h, this.max / 16);
+      this.h1 = dt; this.jump = some('O', 'O') || some('K', 'K') || some('Q', 'Q') || this.G.some((x, i) => x.hi.g !== was.G[i][0]) || chips() || this.timers(1); if (this.jump) this.h = Math.min(this.h, this.max / 16);
     }
     this.tally(dt); this.t += dt;
   }
@@ -299,7 +309,7 @@ function analyse(press, pins, ms = 320) {
 function measureOhms(a, b) {
   if (connect(pressed)(a) === connect(pressed)(b)) return 0;
   const c = new Circuit({ press: pressed, pins: [], off: true, gmin: 1e-11 }), x = c.idx.get(c.f(a)), y = c.idx.get(c.f(b)); if (x === undefined || y === undefined) return Infinity;
-  c.g = []; for (const l of [c.G, c.G555]) for (const e of l) { e.hi.g = e.lo.g = 0; if (e.dis) e.dis.g = 0 } c.G = []; c.G555 = []; c.K = []; c.src = [x, y, 1e-6]; c.solve(0);
+  c.g = []; for (const l of [c.G, c.G555]) for (const e of l) { e.hi.g = e.lo.g = 0; if (e.dis) e.dis.g = 0 } c.G = []; c.U = []; c.G555 = []; c.K = []; c.src = [x, y, 1e-6]; c.solve(0);
   const r = (c.V[x] - c.V[y]) / 1e-6; return r > 2e7 ? Infinity : Math.abs(r);
 }
 /* The circuit at rest: generators at their offset, capacitors open, inductors as plain wire */

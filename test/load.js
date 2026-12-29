@@ -1,6 +1,6 @@
 /* Loads the simulator outside the browser, for the tests. Usage: const { run } = require('./load') */
 const fs = require('fs'), vm = require('vm'), path = require('path'), ROOT = path.join(__dirname, '..');
-const FILES = ['parts', 'modules', 'modules2', 'devices', 'components', 'core', 'engine', 'arduino', 'libs', 'layouts', 'labs'].filter(f => fs.existsSync(`${ROOT}/js/${f}.js`));
+const FILES = ['parts', 'modules', 'modules2', 'devices', 'components', 'chips', 'core', 'engine', 'arduino', 'libs', 'layouts', 'labs'].filter(f => fs.existsSync(`${ROOT}/js/${f}.js`));
 const ctx = vm.createContext({ console, performance, structuredClone, Math, Set, Map, process, document: { getElementById: () => null } });
 const helpers = `
 let failed = 0, passed = 0;

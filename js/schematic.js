@@ -21,7 +21,7 @@ const Schematic = (() => {
   for (const t in DEF) if (DEF[t].mod && !DEF[t].two && !DEF[t].glyph) BOX[t] = DEF[t].box || [DEF[t].pins.map(q => q[0]), []];
   const shown = n => n.replace(/^GND\d$/, 'GND').replace(/^K1$/, 'K').replace(/^D(\d)/, 'D$1');
 
-  function build() {
+  function build(wide) {
     const f = netlist(), u = uno(), names = refs(), parts = S.parts.filter(p => p.t !== 'bb'), cnt = new Map(), bat = kind('bat')[0], tr = kind('tr')[0];
     for (const q of pinMap.values()) if (q.p.t !== 'bb' && !(DEF[q.p.t].brain && /^S[DC][AL]$/.test(q.n))) { const k = f(q.key); (cnt.get(k) || cnt.set(k, new Set()).get(k)).add(q.p.id + (DEF[q.p.t].brain ? q.n : '')) } const busy = key => cnt.get(f(key)).size > 1;
     /* Supplies and ground. A second supply is only named when it shares the first one's ground */
@@ -43,7 +43,7 @@ const Schematic = (() => {
     const members = new Map(); for (const o of it) for (const q of o.base) { const n = sig(o.p.id + ':' + q.n); if (n) (members.get(n) || members.set(n, []).get(n)).push([o, q]) }
     const seenN = new Set(), order = [[root, 0, null]]; root.col = 0; for (let i = 0; i < order.length; i++) { const [o, c] = order[i]; for (const q of o.base) { const n = sig(o.p.id + ':' + q.n); if (!n || seenN.has(n)) continue; seenN.add(n); for (const [m, mq] of members.get(n) || []) if (m.col === undefined) { m.col = c + 1; m.from = [o, q]; m.via = mq; order.push([m, c + 1]) } } }
     let rest = it.filter(o => o.col === undefined); const maxC = Math.max(0, ...it.map(o => o.col || 0)); const place = (o, x, y) => { o.x = x; o.y = y };
-    const width = c => Math.max(6, ...it.filter(o => o.col === c).map(o => o.w)); const colX = [0]; for (let c = 1; c <= maxC; c++)colX[c] = colX[c - 1] + width(c - 1) + 8; place(root, 0, 0);
+    const width = c => Math.max(6, ...it.filter(o => o.col === c).map(o => o.w)); const colX = [0]; for (let c = 1; c <= maxC; c++)colX[c] = colX[c - 1] + width(c - 1) + (wide ? 18 : 8); place(root, 0, 0);
     for (let c = 1; c <= maxC; c++) {
       const list = order.filter(([o]) => o.col === c).map(([o]) => o), used = []; for (const o of list) { if (o.two && o.via === o.base[1]) o.flip = true; else if (!o.two && o.via.side > 0 && !DEF[o.p.t].glyph && !DEF[o.p.t].brain) o.flip = true; const [po, pq] = o.from, want = po.y + pq.y - (o.two ? 0 : o.via.y); let y = want; const top = o.two ? /led|ldr|pdiode|ptrans/.test(o.p.t) ? 3.6 : 2.3 : 2, bot = o.two ? 2.4 : o.h + 2; for (let k = 0; used.some(([a, b]) => y - top < b && y + bot > a); k++)y = want + (k >> 1) + 1; used.push([y - top, y + bot]); place(o, colX[c], Math.round(y)) }
     }
@@ -57,8 +57,8 @@ const Schematic = (() => {
     const { it, pw, f, busy } = b, xs = it.flatMap(o => [o.x - 6, o.x + o.w + 6]), ys = it.flatMap(o => [o.y - 6, o.y + (o.two ? 1 : o.h) + 6]), x0 = Math.min(...xs), y0 = Math.min(...ys), W = Math.max(...xs) - x0 + 1, H = Math.max(...ys) - y0 + 1, N = W * H, block = new Uint8Array(N), own = [new Map(), new Map()], id = (x, y) => (y - y0) * W + x - x0, out = [], flags = [], fail = [];
     for (const o of it) { const [a, c, d, e] = o.two ? [o.x + 1, o.y - 1, o.x + o.w - 1, o.y + 1] : [o.x, o.y, o.x + o.w, o.y + o.h]; for (let y = c; y <= e; y++)for (let x = a; x <= d; x++)block[id(x, y)] = 1 }
     const nets = new Map(), pinAt = new Map(); for (const o of it) for (const q of o.pins) { if (!busy(q.key)) { pinAt.set(id(q.x, q.y), '-'); continue } const n = f(q.key); pinAt.set(id(q.x, q.y), n); if (pw.has(n)) flags.push([q, pw.get(n)]); else (nets.get(n) || nets.set(n, []).get(n)).push(q) }
-    for (const fl of flags) { const [q, name] = fl; if (name !== 'GND' && flags.some(([o, n]) => n === 'GND' && o.x === q.x && o.side === q.side && q.y - o.y > 0 && q.y - o.y < 3)) fl[2] = 5 }
-    for (const [q, name, len = 2] of flags) { const s = q.side; for (let k = 1; k <= len; k++)pinAt.set(id(q.x + s * k, q.y), f(q.key)); pinAt.set(id(q.x + s * len, q.y + (name === 'GND' ? 1 : -1)), f(q.key)) }
+    for (const fl of flags) { const [q, name] = fl; if (name !== 'GND' && !name.tag && flags.some(([o, n]) => n === 'GND' && o.x === q.x && o.side === q.side && q.y - o.y > 0 && q.y - o.y < 3)) fl[2] = 5 }
+    for (const [q, name, len = 2] of flags) { const s = q.side; for (let k = 1; k <= (name.tag ? 6 : len); k++)pinAt.set(id(q.x + s * k, q.y), f(q.key)); if (!name.tag) pinAt.set(id(q.x + s * len, q.y + (name === 'GND' ? 1 : -1)), f(q.key)) }
     const D = [1, W, -1, -W];
     for (const [n, qs] of [...nets].sort((a, b) => a[1].length - b[1].length)) {
       const tree = new Set([id(qs[0].x, qs[0].y)]), left = qs.slice(1).map(q => id(q.x, q.y)), segs = [], deg = new Map();
@@ -80,12 +80,14 @@ const Schematic = (() => {
     }
     for (const q of o.pins) { if (o.two) continue; const e = q.x - q.side; g += L(`M${q.x} ${q.y}L${e} ${q.y}`); g += text(e - q.side * .4, q.y + .33, p.t === 'ic' ? q.n : shown(q.n), q.side < 0 ? 'start' : 'end', 11) } return g;
   }
-  const flag = (q, name, len = 2) => { const s = q.side, x = q.x + len * s, y = q.y; return name === 'GND' ? L(`M${q.x} ${y}L${x} ${y}L${x} ${y + .6}M${x - .8} ${y + .6}L${x + .8} ${y + .6}M${x - .5} ${y + .95}L${x + .5} ${y + .95}M${x - .2} ${y + 1.3}L${x + .2} ${y + 1.3}`) : L(`M${q.x} ${y}L${x} ${y}L${x} ${y - .7}M${x - .6} ${y - .7}L${x + .6} ${y - .7}`) + text(x, y - 1, name, 'middle', 11) };
+  const flag = (q, name, len = 2) => { const s = q.side, x = q.x + len * s, y = q.y; if (name.tag) return L(`M${q.x} ${y}L${x - s * .8} ${y}`) + text(x - s * .5, y + .32, esc(name.tag), s < 0 ? 'end' : 'start', 10.5); return name === 'GND' ? L(`M${q.x} ${y}L${x} ${y}L${x} ${y + .6}M${x - .8} ${y + .6}L${x + .8} ${y + .6}M${x - .5} ${y + .95}L${x + .5} ${y + .95}M${x - .2} ${y + 1.3}L${x + .2} ${y + 1.3}`) : L(`M${q.x} ${y}L${x} ${y}L${x} ${y - .7}M${x - .6} ${y - .7}L${x + .6} ${y - .7}`) + text(x, y - 1, name, 'middle', 11) };
   function svg(plain) {
-    const b = build(); items = b.it; if (!items.length) return null; const w = wires(b), pad = 3; let s = '';
+    let b = build(), w = b.it.length ? wires(b) : null; if (w?.fail.length) { b = build(true); w = wires(b) } items = b.it; if (!items.length) return null; const pad = 3;
+    /* A line that finds no way through becomes a pair of name tags, as on real schematics */
+    for (let k = 0; k < 12 && w.fail.length; k++) { for (const n of new Set(w.fail.map(([q]) => b.f(q.key)))) { const ends = b.it.flatMap(o => o.pins.filter(q => b.busy(q.key) && b.f(q.key) === n).map(q => [o, q])), [o, q] = ends.find(([o, q]) => CHIPS[o.p.t]?.outs.includes(q.n) || o.p.t === 'lsw') || ends[0]; b.pw.set(n, { tag: o.ref + '.' + shown(q.n) }) } w = wires(b) } let s = '';
     for (const n of w.out) { for (const q of n.segs) s += `<path d="M${q.filter((p, i) => !i || i === q.length - 1 || (q[i - 1][0] !== q[i + 1][0] && q[i - 1][1] !== q[i + 1][1])).map(p => p.map(v => v * G)).join('L')}" ${st}/>`; for (const [x, y] of n.dots) s += `<circle cx="${x * G}" cy="${y * G}" r="4" fill="${INK}"/>` }
     for (const [a, c] of w.fail) s += `<path d="M${a.x * G} ${a.y * G}L${c.x * G} ${c.y * G}" ${st} stroke-dasharray="5 5"/>`; for (const [q, n, l] of w.flags) s += flag(q, n, l); for (const o of b.it) s += `<g data-id="${o.p.id}" style="cursor:grab"><rect x="${(o.x - .5) * G}" y="${(o.y - 2.8) * G}" width="${(o.w + 1) * G}" height="${((o.two ? 2 : o.h) + 3.4) * G}" fill="${picked === o.p.id && !plain ? 'rgb(15 169 104 / .16)' : 'transparent'}" rx="6"/>${symbol(o)}</g>`;
-    const xs = b.it.flatMap(o => o.pins.map(q => q.x).concat(o.x, o.x + o.w)), ys = b.it.flatMap(o => [o.y - 3, o.y + (o.two ? 2.4 : o.h + 1)]); for (const n of w.out) for (const q of n.segs) for (const [x, y] of q) { xs.push(x); ys.push(y) } const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - 1, x1 = Math.max(...xs) + pad, y1 = Math.max(...ys) + 1.5; return { s, box: [x0 * G, y0 * G, (x1 - x0) * G, (y1 - y0) * G], fail: w.fail.length };
+    const xs = b.it.flatMap(o => o.pins.map(q => q.x).concat(o.x, o.x + o.w)).concat(w.flags.filter(q => q[1].tag).map(([q]) => q.x + q.side * 6)), ys = b.it.flatMap(o => [o.y - 3, o.y + (o.two ? 2.4 : o.h + 1)]); for (const n of w.out) for (const q of n.segs) for (const [x, y] of q) { xs.push(x); ys.push(y) } const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - 1, x1 = Math.max(...xs) + pad, y1 = Math.max(...ys) + 1.5; return { s, box: [x0 * G, y0 * G, (x1 - x0) * G, (y1 - y0) * G], fail: w.fail.length };
   }
   function show(first) {
     const a = $('alt'), r = svg(); if (!r) { a.innerHTML = '<p style="padding:60px 24px">Add parts and wires under Build, and the schematic appears here.</p>'; return } if (first) vb = null; if (!vb) { const k = Math.max(r.box[2] / a.clientWidth, r.box[3] / Math.max(80, a.clientHeight - 110), .7), W = a.clientWidth * k, H = a.clientHeight * k; vb = [r.box[0] + r.box[2] / 2 - W / 2, r.box[1] + r.box[3] / 2 - H / 2, W, H] }

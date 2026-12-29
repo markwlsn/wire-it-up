@@ -7,9 +7,11 @@
      do       things to try. {r1|the text} selects a part
      reads    [name, measured(m), theory(v, c), unit, how close it should be in %]. m is explained at labMeter, v(id) is a part's value, c(id) its controls
      why      the idea behind it                         eq      the formula to remember
-     code     a sketch, for circuits with an Uno */
+     truth    a truth table: in lists [name, switch number], out lists [name, light number, theory(...inputs)]. The switches are part s, the lights l
+     names    what the lights show, for the logic analyzer (show: 'logic')
+     boards   2 for a second breadboard      code   a sketch, for circuits with an Uno */
 'use strict';
-const SUBJECTS = [['Circuits', 'Circuits', 'Resistors, capacitors and coils'], ['Electronics', 'Electronics', 'Diodes, transistors and op-amps']];
+const SUBJECTS = [['Circuits', 'Circuits', 'Resistors, capacitors and coils'], ['Electronics', 'Electronics', 'Diodes, transistors and op-amps'], ['Logic', 'Logic design', 'Gates, decoders, flip-flops and counters'], ['Computer', 'Computer organization', 'Adders, an ALU, memory and a small computer']];
 const par = (...r) => 1 / r.reduce((a, x) => a + 1 / x, 0), LN = Math.log, SQ = Math.sqrt, PI2 = 2 * Math.PI;
 const LABS = [
   /* ---------- Circuits ---------- */
@@ -223,6 +225,158 @@ const LABS = [
     do: ['Turn the {p|knob} and watch the output.', 'Find the highest voltage it reaches. The LM317 needs about 2 V for itself.', 'Change the {rl|load} to 47 Ω. The voltage stays the same.'],
     reads: [['Output voltage', m => m.V('rl:1', 'rl:2'), (v, c) => { const r = v('p') * (1 - c('p').pos / 100); return Math.min(1.25 * (1 + r / v('r1')) + 5e-5 * r, 10) }, 'V', 4]],
     why: 'The LM317 keeps exactly 1.25 V between OUT and ADJ. That fixes the current through R1, and the same current through the knob adds the rest of the voltage.', eq: 'Vout = 1.25 V × (1 + R2 ÷ R1)'
+  },
+  /* ---------- Logic design ---------- */
+  {
+    id: 'gates1', s: 'Logic', title: 'Logic gates', about: 'Try all the basic gates with two switches.', parts: { b: ['bat', 5], s: 'lsw', l: 'lled', u: ['ic', '7408'] }, nets: ['b:+ s:VCC u:14', 'b:− s:GND l:GND u:7', 's:S1 u:1', 's:S0 u:2', 'u:3 l:D0'], show: ['truth'], truth: { in: [['A', 1], ['B', 0]], out: [['Y', 0, (a, b) => GATES[part('u') ? part('u').v : '7408'][1](a, b)]] },
+    do: ['Click the switches on the {s|board} while the power is on, or click a row of the table.', 'Change the {u|chip} to a 7432 (OR), a 7400 (NAND) and a 7486 (XOR), and fill in each table.', 'Look for the row that makes XOR different from OR.'],
+    why: 'A gate compares its inputs and gives 1 or 0. AND wants both, OR wants at least one, and XOR wants exactly one. NAND and NOR are the opposites of AND and OR.', eq: 'AND: Y = A · B   OR: Y = A + B   XOR: Y = A ⊕ B'
+  },
+  {
+    id: 'nandxor', s: 'Logic', title: 'Everything from NAND', about: 'Build an XOR out of four NAND gates.', parts: { b: ['bat', 5], s: 'lsw', l: 'lled', u: ['ic', '7400'] }, nets: ['b:+ s:VCC u:14', 'b:− s:GND l:GND u:7', 's:S1 u:1 u:4', 's:S0 u:2 u:10', 'u:3 u:5 u:9', 'u:6 u:12', 'u:8 u:13', 'u:11 l:D0'], show: ['truth'], truth: { in: [['A', 1], ['B', 0]], out: [['Y', 0, (a, b) => a !== b]] },
+    do: ['Fill in the table. It is the same as for a 7486.', 'Follow the wires and write down what each gate gives when A = 1 and B = 0.', 'On an empty circuit, make a NOT: join both inputs of one NAND.'],
+    why: 'NAND is a universal gate. NOT, AND, OR and everything else can be made from it, so one kind of chip is enough to build a whole computer.', eq: 'A ⊕ B = ((A·(A·B)′)′ · (B·(A·B)′)′)′'
+  },
+  {
+    id: 'demorgan', s: 'Logic', title: 'De Morgan’s law', about: 'Two circuits that always agree.', parts: { b: ['bat', 5], s: 'lsw', l: 'lled', n: ['ic', '7400'], i: ['ic', '7404'], o: ['ic', '7432'] }, nets: ['b:+ s:VCC n:14 i:14 o:14', 'b:− s:GND l:GND n:7 i:7 o:7', 's:S1 n:1 i:1', 's:S0 n:2 i:3', 'n:3 l:D1', 'i:2 o:1', 'i:4 o:2', 'o:3 l:D0'], show: ['truth'], truth: { in: [['A', 1], ['B', 0]], out: [['(A·B)′', 1, (a, b) => !(a && b)], ['A′+B′', 0, (a, b) => !a || !b]] },
+    do: ['Go through all four rows. The two lights are never different.', 'Work out what (A + B)′ equals, then change the {n|7400} to a 7402 and rewire it to check. Its pins are in a different order.', 'Use the law to replace the OR and the two NOTs with one gate.'],
+    why: 'To turn a whole expression upside down, flip each input and swap AND with OR. It is the most useful rule for making a circuit smaller.', eq: '(A · B)′ = A′ + B′     (A + B)′ = A′ · B′'
+  },
+  {
+    id: 'fulladder', s: 'Logic', title: 'Full adder', about: 'Add three bits with five gates.', parts: { b: ['bat', 5], s: 'lsw', l: 'lled', x: ['ic', '7486'], a: ['ic', '7408'], o: ['ic', '7432'] }, nets: ['b:+ s:VCC x:14 a:14 o:14', 'b:− s:GND l:GND x:7 a:7 o:7', 's:S2 x:1 a:1', 's:S1 x:2 a:2', 'x:3 x:4 a:4', 's:S0 x:5 a:5', 'x:6 l:D0', 'a:3 o:1', 'a:6 o:2', 'o:3 l:D1'], show: ['truth'], truth: { in: [['A', 2], ['B', 1], ['Cin', 0]], out: [['Cout', 1, (a, b, c) => a + b + c > 1], ['Sum', 0, (a, b, c) => (a + b + c) % 2]] },
+    do: ['Read the two lights as a number. It is how many switches are on.', 'Keep Cin at 0. What is left is a half adder.', 'Chain four of these on paper to add 4-bit numbers.'],
+    why: 'The sum is 1 for an odd number of ones, which is what two XOR gates give. The carry is 1 when at least two inputs are 1.', eq: 'Sum = A ⊕ B ⊕ Cin,  Cout = A·B + Cin·(A ⊕ B)'
+  },
+  {
+    id: 'majority', s: 'Logic', title: 'Majority vote', about: 'From a truth table to a circuit.', parts: { b: ['bat', 5], s: 'lsw', l: 'lled', n: ['ic', '7400'], t: ['ic', '7410'] }, nets: ['b:+ s:VCC n:14 t:14', 'b:− s:GND l:GND n:7 t:7', 's:S2 n:1 n:9', 's:S1 n:2 n:4', 's:S0 n:5 n:10', 'n:3 t:1', 'n:6 t:2', 'n:8 t:13', 't:12 l:D0'], show: ['truth'], truth: { in: [['A', 2], ['B', 1], ['C', 0]], out: [['Y', 0, (a, b, c) => a + b + c > 1]] },
+    do: ['Three judges vote with the switches. The light follows the majority.', 'Draw the Karnaugh map for this table and circle the three pairs.', 'Why can NAND gates replace both the ANDs and the OR? Use De Morgan.'],
+    why: 'A Karnaugh map groups the ones that sit next to each other. Each group of two drops one variable, which leaves three small products. Two layers of NAND make the same sum of products.', eq: 'Y = A·B + B·C + A·C'
+  },
+  {
+    id: 'decoder', s: 'Logic', title: '3-to-8 decoder', about: 'Pick one line out of eight.', parts: { b: ['bat', 5], s: 'lsw', l: 'lled', u: 'hc138' }, nets: ['b:+ s:VCC u:VCC u:E3', 'b:− s:GND l:GND u:GND u:E1', 's:S0 u:A0', 's:S1 u:A1', 's:S2 u:A2', 's:S7 u:E2', ...range(8).map(i => `u:Y${i} l:D${i}`)], show: ['truth'], truth: { in: [['A2', 2], ['A1', 1], ['A0', 0]], out: DOWN8.map(k => ['Y' + k, k, (a, b, c) => a * 4 + b * 2 + c !== k]) },
+    do: ['Count from 0 to 7 with the right three switches. The dark light moves along.', 'Turn S7 on. That disables the {u|chip}, and all outputs go to 1.', 'Join outputs with a NAND gate to make any function of three inputs.'],
+    why: 'Each output is LOW for exactly one input number. Computers use decoders to choose which memory chip should answer. The outputs work upside down because chips are usually selected by a LOW.', eq: 'Yn = 0 when A2 A1 A0 = n'
+  },
+  {
+    id: 'mux', s: 'Logic', title: 'Any function with a multiplexer', about: 'A chip that spots prime numbers.', parts: { b: ['bat', 5], s: 'lsw', l: 'lled', u: 'hc151' }, nets: ['b:+ s:VCC u:VCC u:I2 u:I3 u:I5 u:I7', 'b:− s:GND l:GND u:GND u:E u:I0 u:I1 u:I4 u:I6', 's:S0 u:S0', 's:S1 u:S1', 's:S2 u:S2', 'u:Y l:D0'], show: ['truth'], truth: { in: [['A', 2], ['B', 1], ['C', 0]], out: [['Prime', 0, (a, b, c) => [2, 3, 5, 7].includes(a * 4 + b * 2 + c)]] },
+    do: ['Set the switches to 2, 3, 5 and 7. Those light up.', 'Move the wire of I2 from + to −. Now 2 no longer counts.', 'Rewire it to spot even numbers instead.'],
+    why: 'The three select inputs choose which data input reaches the output. If you wire the data inputs like the output column of a truth table, the chip becomes that table.', eq: 'Y = I[A B C]'
+  },
+  {
+    id: 'digit', s: 'Logic', title: 'Showing a number', about: 'From binary to a 7-segment digit.', parts: { b: ['bat', 5], s: 'lsw', u: 'cd4511', ...Object.fromEntries([...'abcdefg'].map(k => ['r' + k, ['res', 330]])), d: 'seg' }, nets: ['b:+ s:VCC u:VCC u:LT u:BL', 'b:− s:GND u:GND u:LE d:K1', 's:S0 u:A', 's:S1 u:B', 's:S2 u:C', 's:S3 u:D', ...[...'abcdefg'].flatMap(k => [`u:${k} r${k}:1`, `r${k}:2 d:${k}`])], at: { b: [30, 30], s: [44, 30] },
+    do: ['Set the four right switches from 0000 to 1001 and read the digit.', 'Go on to 1010. The chip only knows 0 to 9, so the digit goes dark.', 'Write down which segments light for each number, then compare with the datasheet.'],
+    reads: [['Number on the switches', m => m.num('s:S0 s:S1 s:S2 s:S3'), (v, c) => c('s').b & 15, '', 0], ['Current through segment b', m => m.mA('rb'), null, 'mA']],
+    why: 'The CD4511 is a truth table with four inputs and seven outputs in one chip. Doing it with gates would take more than 30 of them.', eq: 'BCD: 4 bits for each digit, 0000 to 1001'
+  },
+  {
+    id: 'compare4', s: 'Logic', title: 'Comparing numbers', about: 'Which of two numbers is bigger?', parts: { b: ['bat', 5], s: ['lsw', null, { b: 0x5A }], l: 'lled', u: 'hc85' }, nets: ['b:+ s:VCC u:VCC u:A=Bin', 'b:− s:GND l:GND u:GND u:A>Bin u:B>Ain', ...range(4).flatMap(i => [`s:S${i + 4} u:A${i}`, `s:S${i} u:B${i}`]), 'u:A>B l:D2', 'u:A=B l:D1', 'u:B>A l:D0'],
+    do: ['The left four switches are A and the right four are B. Make them equal.', 'Change only the lowest bit of A. One light moves.', 'Look up how two of these compare 8-bit numbers.'],
+    reads: [['A', m => m.num('s:S4 s:S5 s:S6 s:S7'), (v, c) => c('s').b >> 4, '', 0], ['B', m => m.num('s:S0 s:S1 s:S2 s:S3'), (v, c) => c('s').b & 15, '', 0], ['Verdict', m => ['?', 'B is greater', 'equal', '?', 'A is greater'][m.num('l:D0 l:D1 l:D2')], (v, c) => (a => a >> 4 > (a & 15) ? 'A is greater' : a >> 4 < (a & 15) ? 'B is greater' : 'equal')(c('s').b), '', 0]],
+    why: 'The chip looks at the highest bit first. Only when those are equal does the next bit matter, just as you compare two long numbers by eye.', eq: 'A = B when every Ai ⊕ Bi = 0'
+  },
+  {
+    id: 'srlatch', s: 'Logic', title: 'SR latch', about: 'Two gates that remember.', parts: { b: ['bat', 5], s: ['lsw', null, { b: 3 }], l: 'lled', u: ['ic', '7400'] }, nets: ['b:+ s:VCC u:14', 'b:− s:GND l:GND u:7', 's:S1 u:1', 'u:3 u:4 l:D0', 'u:6 u:2 l:D1', 's:S0 u:5'], names: { 0: 'Q', 1: 'Q′' }, show: ['logic'],
+    do: ['Flip S1 down and up again. Q turns on and stays on.', 'Flip S0 down and up. Q turns off and stays off.', 'Put both down. Both outputs are 1, which a latch should never do.'],
+    reads: [['Q', m => m.num('l:D0'), (v, c) => ({ 1: 1, 2: 0, 0: 1 })[c('s').b & 3], '', 0], ['Q′', m => m.num('l:D1'), (v, c) => ({ 1: 0, 2: 1, 0: 1 })[c('s').b & 3], '', 0]],
+    why: 'Each gate feeds the other, so whichever state they are in keeps itself going. This loop is one bit of memory, and static RAM is made of billions of them.', eq: 'S′ = 0 sets, R′ = 0 resets, both 1 keeps'
+  },
+  {
+    id: 'dff', s: 'Logic', title: 'D flip-flop', about: 'Memory that listens to a clock.', parts: { b: ['bat', 5], s: 'lsw', l: 'lled', k: ['pulser', null, { f: 1 }], u: 'hc74' }, nets: ['b:+ s:VCC k:VCC u:VCC u:PRE1 u:CLR1 u:PRE2 u:CLR2', 'b:− s:GND l:GND k:GND u:GND', 's:S0 u:D1 l:D6', 'k:CLK u:CLK1 u:CLK2 l:D7', 'u:Q1 l:D1', 'u:/Q2 u:D2', 'u:Q2 l:D0'], names: { 7: 'Clock', 6: 'D', 1: 'Q1', 0: 'Q2' }, show: ['logic'],
+    do: ['Flip S0 at different moments. Q1 only follows when the clock rises.', 'Look at Q2. Its own opposite is wired to its D, so it flips on every clock.', 'Set the {k|clock} to 10 Hz, then read how fast Q2 blinks.'],
+    reads: [['Clock', m => m.beat(7), (v, c) => c('k').run ? c('k').f : null, 'Hz', 6], ['Q2', m => m.beat(0), (v, c) => c('k').run ? c('k').f / 2 : null, 'Hz', 6]],
+    why: 'A flip-flop takes a snapshot of D at the rising edge and ignores it the rest of the time. That lets thousands of them move in step. Feeding back Q′ halves the frequency, which is how counters begin.', eq: 'Q(next) = D at the rising edge'
+  },
+  {
+    id: 'jkff', s: 'Logic', title: 'JK flip-flop', about: 'Set, reset, hold or flip.', parts: { b: ['bat', 5], s: ['lsw', null, { b: 3 }], l: 'lled', k: ['pulser', null, { f: 1 }], u: 'ls76' }, nets: ['b:+ s:VCC k:VCC u:VCC u:PRE1 u:CLR1', 'b:− s:GND l:GND k:GND u:GND', 's:S1 u:J1 l:D6', 's:S0 u:K1 l:D5', 'k:CLK u:CLK1 l:D7', 'u:Q1 l:D0'], names: { 7: 'Clock', 6: 'J', 5: 'K', 0: 'Q' }, show: ['logic'],
+    do: ['With J and K both 1, Q flips at every falling edge.', 'Try the other three settings and write down what Q does.', 'Compare the edges. This {u|chip} reacts when the clock falls, the 7474 when it rises.'],
+    reads: [['Q changes at', m => m.beat(0), (v, c) => c('k').run && (c('s').b & 3) === 3 ? c('k').f / 2 : null, 'Hz', 6]],
+    why: 'J sets and K resets. The combination that was forbidden in the SR latch gets a use here: flip. That makes it the natural building block for counters.', eq: 'Q(next) = J·Q′ + K′·Q'
+  },
+  {
+    id: 'ripple', s: 'Logic', title: 'Binary counter', about: 'Watch a chip count in binary.', parts: { b: ['bat', 5], l: 'lled', k: ['pulser', null, { f: 5 }], u: 'ls93' }, nets: ['b:+ k:VCC u:VCC', 'b:− l:GND k:GND u:GND u:R01 u:R02', 'k:CLK u:CKA l:D7', 'u:QA u:CKB l:D0', 'u:QB l:D1', 'u:QC l:D2', 'u:QD l:D3'], names: { 7: 'Clock', 0: 'QA', 1: 'QB', 2: 'QC', 3: 'QD' }, show: ['logic'],
+    do: ['Compare the lines of the logic analyzer. Each is half as fast as the one above.', 'Set the {k|clock} to Step and count along with its button.', 'Move R01 and R02 from GND to QB and QD. It now counts from 0 to 9.'],
+    reads: [['Clock', m => m.beat(7), (v, c) => c('k').run ? c('k').f : null, 'Hz', 6], ['QA', m => m.beat(0), (v, c) => c('k').run ? c('k').f / 2 : null, 'Hz', 6], ['QC', m => m.beat(2), (v, c) => c('k').run ? c('k').f / 8 : null, 'Hz', 12]],
+    why: 'Four flip-flops stand in a row, and each one flips when the one before it falls from 1 to 0. Read together they form a number that goes up by one with every clock.', eq: 'f(QD) = f(clock) ÷ 16'
+  },
+  {
+    id: 'decade', s: 'Logic', title: '0 to 9 counter', about: 'Clock, counter, decoder and digit.', parts: { b: ['bat', 5], k: ['pulser', null, { f: 2 }], u: 'ls90', c: 'cd4511', ...Object.fromEntries([...'abcdefg'].map(k => ['r' + k, ['res', 330]])), d: 'seg' }, boards: 2, nets: ['b:+ k:VCC u:VCC c:VCC c:LT c:BL', 'b:− k:GND u:GND c:GND c:LE d:K1 u:R01 u:R02 u:R91 u:R92', 'k:CLK u:CKA', 'u:QA u:CKB c:A', 'u:QB c:B', 'u:QC c:C', 'u:QD c:D', ...[...'abcdefg'].flatMap(k => [`c:${k} r${k}:1`, `r${k}:2 d:${k}`])],
+    do: ['Watch it wrap from 9 back to 0.', 'Set the {k|clock} to 10 Hz, then to Step.', 'QD of the {u|7490} falls once every ten counts. Clock a second counter with it to get tens.'],
+    reads: [['Digit', m => m.num('u:QA u:QB u:QC u:QD'), null, '']],
+    why: 'This chain is inside every digital clock and scoreboard: something that ticks, something that counts the ticks, something that turns the count into segments.', eq: '7490: 0 → 9, then 0 again'
+  },
+  {
+    id: 'modn', s: 'Logic', title: 'Count to any number', about: 'A counter that stops at 5.', parts: { b: ['bat', 5], l: 'lled', k: ['pulser', null, { f: 5 }], u: 'hc161', n: ['ic', '7400'] }, nets: ['b:+ k:VCC u:VCC n:14 u:CLR u:ENP u:ENT', 'b:− l:GND k:GND u:GND n:7 u:A u:B u:C u:D', 'k:CLK u:CLK l:D7', 'u:QA l:D0 n:1', 'u:QB l:D1', 'u:QC l:D2 n:2', 'u:QD l:D3', 'n:3 u:LOAD l:D6'], names: { 7: 'Clock', 6: 'LOAD', 0: 'QA', 1: 'QB', 2: 'QC' }, show: ['logic'],
+    do: ['It counts 0, 1, 2, 3, 4, 5 and starts over. Watch LOAD dip at 5.', 'Move the wire from QA to QB. Where does it stop now?', 'Two of these, one stopping at 9 and one at 5, make the seconds of a clock.'],
+    reads: [['Highest light number', m => m.top(63) & 7, () => 5, '', 0], ['Full round', m => m.beat(6), (v, c) => c('k').run ? c('k').f / 6 : null, 'Hz', 8]],
+    why: 'The NAND gate spots the number 5 (0101) and pulls LOAD down. At the next clock the counter loads 0 from its data inputs instead of counting on.', eq: 'Modulus N: detect N − 1, then load 0'
+  },
+  {
+    id: 'updown', s: 'Logic', title: 'Up and down counter', about: 'One switch sets the direction.', parts: { b: ['bat', 5], s: ['lsw', null, { b: 1 }], l: 'lled', k: ['pulser', null, { f: 2 }], u: 'hc193', n: ['ic', '7400'] }, nets: ['b:+ s:VCC k:VCC u:VCC n:14 u:LOAD', 'b:− s:GND l:GND k:GND u:GND n:7 u:CLR u:A u:B u:C u:D', 'k:CLK n:1 n:4 l:D7', 's:S0 n:2 n:9 n:10', 'n:8 n:5', 'n:3 u:UP', 'n:6 u:DOWN', 'u:QA l:D0', 'u:QB l:D1', 'u:QC l:D2', 'u:QD l:D3'], names: { 7: 'Clock', 0: 'QA', 1: 'QB', 2: 'QC', 3: 'QD' }, show: ['logic'],
+    do: ['Flip S0 to change direction while it runs.', 'Let it go below 0. It wraps to 15.', 'Change the {u|chip} to a 74HC192. Now it wraps between 9 and 0.'],
+    reads: [['Count', m => m.num('l:D0 l:D1 l:D2 l:D3'), null, '']],
+    why: 'The 74HC193 has one clock input for up and one for down. The NAND gates send the clock to only one of them and hold the other at 1.', eq: 'UP = (clock · dir)′,  DOWN = (clock · dir′)′'
+  },
+  {
+    id: 'shiftreg', s: 'Logic', title: 'Shift register', about: 'Bits that walk in a row.', parts: { b: ['bat', 5], s: ['lsw', null, { b: 1 }], l: 'lled', k: ['pulser', null, { f: 2 }], u: 'hc164' }, nets: ['b:+ s:VCC k:VCC u:VCC u:B u:CLR', 'b:− s:GND l:GND k:GND u:GND', 's:S0 u:A', 'k:CLK u:CLK', ...['QA', 'QB', 'QC', 'QD', 'QE', 'QF', 'QG', 'QH'].map((q, i) => `u:${q} l:D${i}`)], names: Object.fromEntries(range(8).map(i => [i, 'Q' + 'ABCDEFGH'[i]])), show: ['logic'],
+    do: ['Turn S0 off after one clock. A single 1 walks through all eight places.', 'Set the {k|clock} to Step and send in 1, 0, 1, 1.', 'Wire QH back to A to keep the pattern going around.'],
+    reads: [['In the register', m => m.num('l:D0 l:D1 l:D2 l:D3 l:D4 l:D5 l:D6 l:D7'), null, '']],
+    why: 'Eight D flip-flops stand in line, each fed by the one before. One wire is enough to fill all of them. USB, SPI and LED strips send their data this way.', eq: 'Q[n](next) = Q[n−1]'
+  },
+  {
+    id: 'chaser', s: 'Logic', title: 'Running lights', about: 'A 555 drives a 4017.', parts: { b: ['bat', 5], t: 'ne555', p: ['pot', 100000, { pos: 40 }], r1: ['res', 1000], c: ['cap', 1], u: 'cd4017', a: 'bar', r: ['res', 470] }, boards: 2, nets: ['b:+ t:VCC t:RST r1:1 u:VCC', 'r1:2 t:DIS p:1', 'p:W p:2 t:THR t:TRIG c:+', 'c:− t:GND b:− u:GND u:INH u:RST r:2', 't:OUT u:CLK', ...range(10).map(i => `u:Q${i} a:A${i + 1}`), range(10).map(i => `a:K${i + 1}`).join(' ') + ' r:1'], at: { b: [66, 8] }, pr: ['t:OUT', 't:GND'], td: 20, show: ['scope'],
+    do: ['Turn the {p|knob} to change the speed.', 'One {r|resistor} is enough for all ten LEDs. Why? How many are on at a time?', 'Move RST from GND to Q6. The light turns back after six steps.'],
+    reads: [['LED current', m => m.mA('r'), null, 'mA'], ['Clock', m => m.hz(), (v, c) => 1.44 / ((v('r1') + 2 * v('p') * (1 - c('p').pos / 100)) * v('c') * 1e-6), 'Hz', 9]],
+    why: 'The 555 ticks, and the 4017 moves its single 1 to the next output with each tick. No code and no binary to decode.', eq: 'One output HIGH at a time, Q0 to Q9'
+  },
+  /* ---------- Computer organization ---------- */
+  {
+    id: 'addsub', s: 'Computer', title: 'Add and subtract', about: 'One adder that does both.', parts: { b: ['bat', 5], s: ['lsw', null, { b: 0x53 }], m: ['sw', null, { on: 0 }], l: 'lled', x: ['ic', '7486'], u: 'hc283' }, nets: ['b:+ s:VCC x:14 u:VCC m:2', 'b:− s:GND l:GND x:7 u:GND m:1', 's:S4 u:A1', 's:S5 u:A2', 's:S6 u:A3', 's:S7 u:A4', 's:S0 x:1', 's:S1 x:4', 's:S2 x:9', 's:S3 x:12', 'm:C x:2 x:5 x:10 x:13 u:C0', 'x:3 u:B1', 'x:6 u:B2', 'x:8 u:B3', 'x:11 u:B4', 'u:S1 l:D0', 'u:S2 l:D1', 'u:S3 l:D2', 'u:S4 l:D3', 'u:C4 l:D4'],
+    do: ['The left four switches are A, the right four are B. Add 5 and 3.', 'Flip the {m|slide switch}. Now it shows A − B.', 'Try 3 − 5. The answer 1110 is −2 in two’s complement.'],
+    reads: [['A and B', m => m.num('s:S4 s:S5 s:S6 s:S7') + (m.num('m:C') ? ' − ' : ' + ') + m.num('s:S0 s:S1 s:S2 s:S3'), null, ''], ['Result', m => m.num('l:D0 l:D1 l:D2 l:D3'), (v, c) => { const a = c('s').b >> 4, b = c('s').b & 15; return (c('m').on ? a - b : a + b) & 15 }, '', 0], ['Carry', m => m.num('l:D4'), (v, c) => { const a = c('s').b >> 4, b = c('s').b & 15; return c('m').on ? a >= b ? 1 : 0 : a + b >> 4 }, '', 0]],
+    why: 'To subtract, a computer flips every bit of B and adds 1. The XOR gates do the flipping when the switch is on, and the same switch feeds in the extra 1 as a carry.', eq: 'A − B = A + B′ + 1'
+  },
+  {
+    id: 'alu', s: 'Computer', title: 'The 74181 ALU', about: 'The first processor core on a chip.', parts: { b: ['bat', 5], s: ['lsw', null, { b: 0x53 }], t: ['lsw', null, { b: 0b011001 }], l: 'lled', u: 'ls181' }, nets: ['b:+ s:VCC t:VCC u:VCC', 'b:− s:GND t:GND l:GND u:GND', ...range(4).flatMap(i => [`s:S${i + 4} u:A${i}`, `s:S${i} u:B${i}`, `t:S${i} u:S${i}`, `u:F${i} l:D${i}`]), 't:S5 u:M', 't:S4 u:CN', 'u:CN4 l:D4', 'u:A=B l:D5'], at: { b: [20, 30], s: [29, 30], t: [43, 30], l: [57, 30] },
+    do: ['The {t|second switch board} picks the operation. 01 1001 is A plus B.', 'Set it to 00 0110 for A minus B.', 'Turn S5 on for logic: 10 1011 is A AND B, 10 1110 is OR, 10 0110 is XOR.'],
+    reads: [['Operation', m => { const c = m.num('t:S0 t:S1 t:S2 t:S3 t:S4 t:S5'); return c & 32 ? ['NOT A', 'A NOR B', '(NOT A) AND B', '0', 'A NAND B', 'NOT B', 'A XOR B', 'A AND (NOT B)', '(NOT A) OR B', 'A XNOR B', 'B', 'A AND B', '1', 'A OR (NOT B)', 'A OR B', 'A'][c & 15] : ({ 25: 'A + B', 9: 'A + B + 1', 6: 'A − B', 22: 'A − B − 1', 16: 'A', 0: 'A + 1', 28: 'A + A', 31: 'A − 1' })[c & 31] || 'a mixed one' }, null, ''], ['A, B', m => m.num('s:S4 s:S5 s:S6 s:S7') + ', ' + m.num('s:S0 s:S1 s:S2 s:S3'), null, ''], ['Result', m => m.num('l:D0 l:D1 l:D2 l:D3'), (v, c) => { const a = c('s').b >> 4, b = c('s').b & 15, k = c('t').b & 63; return ({ 25: a + b, 9: a + b + 1, 6: a - b, 22: a - b - 1, 43: a & b, 46: a | b, 38: a ^ b })[k & 32 ? k & 47 : k] & 15 || 0 }, '', 0]],
+    why: 'An arithmetic logic unit takes two numbers and a code for what to do. Your processor has the same thing inside, only wider. Minicomputers of the 1970s were built around this very chip.', eq: 'F = operation[S3 S2 S1 S0, M, Cn](A, B)'
+  },
+  {
+    id: 'register', s: 'Computer', title: 'A 4-bit register', about: 'Hold a number until you need it.', parts: { b: ['bat', 5], s: ['lsw', null, { b: 0x0A }], l: 'lled', k: ['pulser', null, { f: 1 }], u: 'hc173' }, nets: ['b:+ s:VCC k:VCC u:VCC', 'b:− s:GND l:GND k:GND u:GND u:M u:N u:G2 u:CLR', ...range(4).flatMap(i => [`s:S${i} u:D${i}`, `u:Q${i} l:D${i}`]), 's:S7 u:G1 l:D6', 'k:CLK u:CLK l:D7'], names: { 7: 'Clock', 6: 'Hold', 0: 'Q0', 1: 'Q1', 2: 'Q2', 3: 'Q3' }, show: ['logic'],
+    do: ['Change the right four switches. The lights follow at the next clock.', 'Turn S7 on. The register now ignores the switches.', 'Compare it with the flip-flop: it is four of them with one clock.'],
+    reads: [['Switches', m => m.num('s:S0 s:S1 s:S2 s:S3'), (v, c) => c('s').b & 15, '', 0], ['Register', m => m.num('l:D0 l:D1 l:D2 l:D3'), (v, c) => c('s').b & 128 ? null : c('s').b & 15, '', 0]],
+    why: 'A processor keeps the numbers it is working on in registers. The enable input matters as much as the clock: it decides who listens this time.', eq: 'Q(next) = enable ? D : Q'
+  },
+  {
+    id: 'bus', s: 'Computer', title: 'Sharing a bus', about: 'Two registers, one set of wires.', parts: { b: ['bat', 5], s: ['lsw', null, { b: 0x23 }], l: 'lled', k: ['pulser', null, { f: 2 }], x: 'hc173', y: 'hc173', n: ['ic', '7404'] }, boards: 2, nets: ['b:+ s:VCC k:VCC x:VCC y:VCC n:14', 'b:− s:GND l:GND k:GND x:GND y:GND n:7 x:CLR y:CLR x:G2 y:G2 x:N y:N', ...range(4).flatMap(i => [`s:S${i} x:D${i} y:D${i}`, `x:Q${i} y:Q${i} l:D${i}`]), 's:S4 x:G1', 's:S5 y:G1', 's:S6 x:M n:1', 'n:2 y:M', 'k:CLK x:CLK y:CLK l:D7'],
+    do: ['S4 and S5 are “don’t load” for X and Y. Turn S5 off and S4 on, then set a number: only Y takes it.', 'Turn both on, so both hold. Flip S6 to choose which one shows.', 'Imagine both driving the wires at once. One pulls up, one pulls down, and that is a short.'],
+    reads: [['On the bus', m => m.num('l:D0 l:D1 l:D2 l:D3'), null, ''], ['Driven by', m => m.num('s:S6') ? 'Y' : 'X', null, '']],
+    why: 'Three-state outputs can let go of a wire completely. Many registers can then share the same few wires, as long as only one speaks at a time. A computer’s bus is exactly that.', eq: 'Output: 0, 1 or not connected (Z)'
+  },
+  {
+    id: 'ram', s: 'Computer', title: 'Memory', about: 'Write a number, find it again.', parts: { b: ['bat', 5], s: ['lsw', null, { b: 0x25 }], l: 'lled', u: 'ls189', w: 'btn', r: ['res', 10000] }, nets: ['b:+ s:VCC u:VCC r:1', 'b:− s:GND l:GND u:GND u:CS w:R1', 'w:L1 r:2 u:WE', ...range(4).flatMap(i => [`s:S${i + 4} u:A${i}`, `s:S${i} u:D${i + 1}`, `u:O${i + 1} l:D${i}`])],
+    do: ['The left four switches are the address, the right four the data. Press the {w|button} to write.', 'Write 1 at address 0, 2 at address 1 and 3 at address 2, then go back and read them.', 'Turn the power off and on. Everything is gone.'],
+    reads: [['Address', m => m.num('s:S4 s:S5 s:S6 s:S7'), (v, c) => c('s').b >> 4, '', 0], ['Stored there', m => m.num('l:D0 l:D1 l:D2 l:D3'), null, '']],
+    why: 'Inside are 16 rows of four latches and a decoder that opens one row. The address picks the row, and WE decides between writing and reading. This kind of memory forgets without power.', eq: '4 address bits = 2⁴ = 16 places'
+  },
+  {
+    id: 'accumulator', s: 'Computer', title: 'Accumulator', about: 'A register that keeps adding.', parts: { b: ['bat', 5], s: ['lsw', null, { b: 3 }], l: 'lled', k: ['pulser', null, { f: 1 }], u: 'hc283', a: 'hc173' }, nets: ['b:+ s:VCC k:VCC u:VCC a:VCC', 'b:− s:GND l:GND k:GND u:GND a:GND u:C0 a:M a:N a:G1 a:G2', 's:S7 a:CLR', ...range(4).flatMap(i => [`s:S${i} u:B${i + 1}`, `u:S${i + 1} a:D${i}`, `a:Q${i} u:A${i + 1} l:D${i}`]), 'k:CLK a:CLK l:D7', 'u:C4 l:D4'], names: { 7: 'Clock', 0: 'Q0', 1: 'Q1', 2: 'Q2', 3: 'Q3', 4: 'Carry' }, show: ['logic'],
+    do: ['It adds the number on the switches at every clock: 3, 6, 9, 12, 15, 2…', 'Set the switches to 1. You have built a counter.', 'Set them to 15. Adding 15 is the same as taking away 1.'],
+    reads: [['Adds each time', m => m.num('s:S0 s:S1 s:S2 s:S3'), (v, c) => c('s').b & 15, '', 0], ['Total', m => m.num('l:D0 l:D1 l:D2 l:D3'), null, '']],
+    why: 'The adder’s answer goes into the register, and the register’s output goes back into the adder. That loop, with a clock to keep it orderly, is how a processor works through a sum.', eq: 'A(next) = A + B'
+  },
+  {
+    id: 'fetch', s: 'Computer', title: 'Fetching instructions', about: 'A counter walks through a program.', parts: { b: ['bat', 5], k: ['pulser', null, { f: 2 }], p: 'hc161', u: ['rom', null, { data: '48454C4C4F2100000102040810204080' }], l: 'lled', c: 'lled' }, nets: ['b:+ k:VCC p:VCC u:VCC p:CLR p:LOAD p:ENP p:ENT u:WE', 'b:− k:GND p:GND u:GND l:GND c:GND p:A p:B p:C p:D u:CE u:OE u:A4 u:A5 u:A6 u:A7 u:A8 u:A9 u:A10', 'k:CLK p:CLK', ...['QA', 'QB', 'QC', 'QD'].map((q, i) => `p:${q} u:A${i} c:D${i}`), ...range(8).map(i => `u:IO${i} l:D${i}`)], at: { b: [20, 30], k: [29, 30], c: [38, 30], l: [51, 30] },
+    do: ['The {c|second lights} show the address, the first ones the byte stored there.', 'Click the {u|ROM}, choose Edit memory, and write your own bytes.', 'The first bytes, 48 45 4C 4C 4F, are ASCII. Look up what they say.'],
+    reads: [['Address', m => m.num('c:D0 c:D1 c:D2 c:D3'), null, ''], ['Byte', m => m.num('l:D0 l:D1 l:D2 l:D3 l:D4 l:D5 l:D6 l:D7').toString(16).toUpperCase().padStart(2, '0'), (v, c, m) => romByte(c('u'), m.num('c:D0 c:D1 c:D2 c:D3')).toString(16).toUpperCase().padStart(2, '0'), 'hex', 0], ['As a letter', m => { const n = m.num('l:D0 l:D1 l:D2 l:D3 l:D4 l:D5 l:D6 l:D7'); return n > 32 && n < 127 ? String.fromCharCode(n) : '–' }, null, '']],
+    why: 'A program is a list of numbers in memory. The program counter holds the address of the next one and goes up by one each time. This step is called fetch, and every processor does it.', eq: 'instruction = memory[PC],  PC = PC + 1'
+  },
+  {
+    id: 'computer', s: 'Computer', title: 'A 4-bit computer', about: 'Six chips that run your program.', boards: 2, parts: { b: ['bat', 5], k: ['pulser', null, { f: 2 }], l: 'lled', c: 'lled', p: 'hc161', u: ['rom', null, { data: '100321' }], n: ['ic', '7404'], g: ['ic', '7408'], d: 'hc283', a: 'hc173', r: 'btn', q: ['res', 10000] },
+    nets: ['b:+ k:VCC p:VCC u:VCC n:14 g:14 d:VCC a:VCC p:ENP p:ENT u:WE r:L1', 'b:− k:GND l:GND c:GND p:GND u:GND n:7 g:7 d:GND a:GND u:CE u:OE u:A4 u:A5 u:A6 u:A7 u:A8 u:A9 u:A10 d:C0 a:M a:N a:G2 q:2', 'k:CLK p:CLK a:CLK', 'r:R1 q:1 a:CLR n:1', 'n:2 p:CLR', 'p:QA u:A0 c:D0', 'p:QB u:A1 c:D1', 'p:QC u:A2 c:D2', 'p:QD u:A3 c:D3', 'u:IO0 p:A d:B1', 'u:IO1 p:B d:B2', 'u:IO2 p:C d:B3', 'u:IO3 p:D d:B4', 'u:IO4 n:3 c:D4', 'n:4 g:2 g:5 g:10 g:13', 'u:IO5 n:5 a:G1 c:D5', 'n:6 p:LOAD', 'a:Q0 g:1 l:D0', 'a:Q1 g:4 l:D1', 'a:Q2 g:9 l:D2', 'a:Q3 g:12 l:D3', 'g:3 d:A1', 'g:6 d:A2', 'g:8 d:A3', 'g:11 d:A4', 'd:S1 a:D0', 'd:S2 a:D1', 'd:S3 a:D2', 'd:S4 a:D3'],
+    do: ['The program is LOAD 0, ADD 3, JUMP 1. Watch A go 0, 3, 6, 9, 12, 15, 2…', 'Click the {u|ROM} and choose Edit memory. 0n adds n, 1n loads n, 2n jumps to address n.', 'Write a program that counts down: 1F, 0F, 21. Then press the {r|reset button}.'],
+    reads: [['Address (PC)', m => m.num('c:D0 c:D1 c:D2 c:D3'), null, ''], ['Instruction', m => { const v = romByte(m.c('u'), m.num('c:D0 c:D1 c:D2 c:D3')), n = v & 15; return v & 32 ? 'JUMP ' + n : v & 16 ? 'LOAD ' + n : 'ADD ' + n }, null, ''], ['Register A', m => m.num('l:D0 l:D1 l:D2 l:D3'), null, '']],
+    why: 'The counter fetches an instruction from the ROM. Its low half is a number, its high half two control bits. The adder adds the number to A, or to 0 for LOAD, and the register keeps the answer. JUMP loads the counter instead. Everything a big processor does grew out of this.', eq: 'fetch → decode → execute → repeat'
   }
 ];
 /* What the readings use. src gives V(a, b), mA(id) and wave(), and the rest is worked out here so the app and the tests agree */
@@ -236,12 +390,14 @@ function labMeter(lab, src) {
     /* Milliseconds from a jump of the second probe until the first has gone 63% of its way */
     tau: () => w(d => { const m = (d.z.max + d.z.min) / 2, L = d.min + .632 * (d.max - d.min); for (let i = 1; i < d.length; i++) if (d.z[i - 1][1] < m && d.z[i][1] >= m) for (let j = i; j < d.length; j++) if (d[j][1] >= L) { const a = d[j - 1], b = d[j]; return (a[0] + (b[0] - a[0]) * (L - a[1]) / (b[1] - a[1] || 1) - d.z[i][0]) * d.td } return null }),
     cut: i => cuts()[i] ?? null, peak: () => { const d = sweep(); return d.length ? d.reduce((a, b) => b.db > a.db ? b : a).f : null }, db: f => { const d = gen && bode(gen, r, k, [f]); return d ? d[0].db : null },
+    /* The number on a list of pins, lowest bit first */
+    num: l => l.split(' ').reduce((a, k, i) => a + (src.high(k) ? 1 << i : 0), 0), c: src.c, beat: i => src.beat(i), top: mask => src.top(mask),
     /* Volts across the traced part at a current in mA */
     at: i => { cv = cv || curve(lab.curve.src, lab.curve.id, lab.curve.lo, lab.curve.hi, 161); if (!cv) return null; const j = cv.findIndex(q => q[1] >= i); return j > 0 ? cv[j - 1][0] + (cv[j][0] - cv[j - 1][0]) * (i - cv[j - 1][1]) / (cv[j][1] - cv[j - 1][1]) : null }
   };
 }
 /* The circuit of an experiment: parts and wires, ready to open. Parts keep the ids used in its texts */
 function buildLab(lab) {
-  const L = LAYOUTS[lab.id], parts = Object.entries(L.at).map(([id, [x, y, r]]) => { const [t, v, c] = id === 'B' ? ['bb'] : [].concat(lab.parts[id]), p = newPart(t, x, y, id); p.r = r; if (v !== undefined && v !== null) p.v = v; Object.assign(p.c, c); return p });
+  const L = LAYOUTS[lab.id], parts = Object.entries(L.at).map(([id, [x, y, r]]) => { const [t, v, c] = /^B2?$/.test(id) ? ['bb'] : [].concat(lab.parts[id]), p = newPart(t, x, y, id); p.r = r; if (v !== undefined && v !== null) p.v = v; Object.assign(p.c, c); return p });
   return { parts, wires: L.wires.map((w, i) => { const [a, b] = w.split(/-(?=\w+:)/); return { id: 'w' + i, a, b, s: i } }), n: 100, sig: L.wires.length, pr: lab.pr && { r: lab.pr[0], k: lab.pr[1], ...(lab.pr[2] ? { r2: lab.pr[2] } : {}) }, ...(lab.code ? { code: lab.code } : {}) };
 }
