@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <title>WireItUp</title>
-<meta name="claude:search" content="WireItUp is a free electronics lab in the browser for learning circuits and Arduino coding, similar to a breadboard simulator. Wire parts on a breadboard, write and run Arduino sketches, measure with a multimeter and oscilloscope, and turn the circuit into a schematic, a PCB layout or a 3D view. It has guided projects, find-the-fault challenges and calculators. Blue antistatic mat, white breadboard, colourful jumper wires.">
+<meta name="claude:search" content="WireItUp is a free electronics lab in the browser for learning circuits and Arduino coding, similar to a breadboard simulator. Wire parts on a breadboard, write and run Arduino sketches, measure with a multimeter and oscilloscope, and turn the circuit into a schematic, a PCB layout or a 3D view. It has guided projects, find-the-fault challenges and calculators. Realistic parts on a gray workbench.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <header>
-  <h1>WireItUp</h1>
+  <h1><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="5" cy="18" r="2.8"/><circle cx="19" cy="6" r="2.8"/><path d="M7.8 18H11a2 2 0 0 0 2-2V8a2 2 0 0 1 2-2h1.2"/></svg><span>WireItUp</span></h1>
   <nav id="views" aria-label="Views"><button data-view="build" aria-pressed="true">Build</button><button data-view="sch" aria-pressed="false">Schematic</button><button data-view="pcb" aria-pressed="false">PCB</button><button data-view="d3" aria-pressed="false">3D</button></nav>
   <span class="gap"></span>
-  <button id="undo">Undo</button><button id="redo">Redo</button><button id="files">Circuits</button>
+  <button id="undo" aria-label="Undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4M3.5 8H12a4.5 4.5 0 0 1 0 9H8"/></svg></button><button id="redo" aria-label="Redo" title="Redo (Ctrl+Y)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4l4 4-4 4M16.5 8H8a4.5 4.5 0 0 0 0 9h4"/></svg></button><button id="files">Circuits</button>
   <button id="run" aria-pressed="false">Power on</button>
 </header>
 <main>
@@ -23,8 +23,8 @@
   </aside>
   <section id="center">
     <div id="stage">
-      <svg id="cv" role="application" aria-label="Circuit workbench"><defs><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M0 0h.1M16 0h.1M0 16h.1M16 16h.1" stroke="var(--dot)" stroke-width="2" stroke-linecap="round"/></pattern></defs>
-        <g id="root"><rect width="1600" height="800" fill="url(#dots)"/><g id="gB"></g><g id="gW"></g><g id="gF"></g><g id="gP"></g><g id="gO"></g></g></svg>
+      <svg id="cv" role="application" aria-label="Circuit workbench"><defs><pattern id="dots" width="80" height="80" patternUnits="userSpaceOnUse"><path d="M16 0V80M32 0V80M48 0V80M64 0V80M0 16H80M0 32H80M0 48H80M0 64H80" stroke="var(--grid)" stroke-width=".7"/><path d="M0 0V80M0 0H80" stroke="var(--grid2)" stroke-width="1.4"/></pattern></defs>
+        <g id="root"><rect x="-4000" y="-4000" width="9600" height="8800" fill="url(#dots)"/><g id="gB"></g><g id="gW"></g><g id="gF"></g><g id="gP"></g><g id="gO"></g></g></svg>
       <div id="alt" hidden></div>
       <div id="vbar"></div>
       <div id="tip"></div><div id="ins"></div><div id="toast" role="status"></div>
@@ -45,7 +45,9 @@
   </aside>
 </main>
 <dialog id="dlg" aria-label="Your circuits"></dialog>
+<script src="js/pictures.js"></script>
 <script src="js/parts.js"></script>
+<script src="js/looks.js"></script>
 <script src="js/core.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/arduino.js"></script>

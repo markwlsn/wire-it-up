@@ -19,7 +19,7 @@ Open `index.html` in a browser. There is nothing to install or build. The 3D vie
 - **Learn.** 13 step-by-step projects that check your wiring, 9 find-the-fault challenges, and calculators.
 - **Schematic.** Drawn from your wiring automatically.
 - **PCB.** Automatic placement and routing for a 2-layer factory board or a 1-layer home-etched board. An Uno circuit becomes a shield. Saves Gerber files and a printable etching sheet.
-- **3D.** Watch your circuit being assembled piece by piece, running live.
+- **3D.** Watch your circuit being assembled piece by piece, running live. Every part is modelled in Blender.
 
 ## Parts
 
@@ -34,11 +34,14 @@ Uno board, breadboard, LED, RGB LED, resistor, button, slide switch, potentiomet
 
 ## How the code is organised
 
-Plain JavaScript, with no build step.
+Plain JavaScript, with no build step. The part pictures and 3D models are already made, so you only need Blender to change how a part looks.
 
 | File | What it does |
 |---|---|
-| `js/parts.js` | Every part: pins, drawing, values and sliders |
+| `js/parts.js` | Every part: pins, values and sliders |
+| `js/looks.js` | How parts look: their picture, plus markings and live details drawn on top |
+| `models/` | Python scripts that model every part in Blender |
+| `img/`, `js/pictures.js`, `js/models.js` | Pictures and 3D meshes made by `models/build.py`. Don't edit these by hand |
 | `js/core.js` | Connections and the wire router |
 | `js/engine.js` | The circuit simulator |
 | `js/arduino.js` | Reads and runs Arduino sketches |
@@ -47,7 +50,18 @@ Plain JavaScript, with no build step.
 | `js/tools.js` | Calculators |
 | `js/app.js` | Editing, panels, saving |
 
-**To add a part:** add it to `DEF` in `parts.js`, give it a model in `engine.js`, and a symbol in `schematic.js`. **To add a project:** add its parts, wires and code to `PROJECTS` in `learn.js`. The written steps and the wiring checks are made for you.
+**To add a part:** add it to `DEF` in `parts.js`, give it a look in `looks.js`, a Blender model in `models/`, its behaviour in `engine.js`, a symbol in `schematic.js` and an entry in `view3d.js`. **To add a project:** add its parts, wires and code to `PROJECTS` in `learn.js`. The written steps and the wiring checks are made for you.
+
+### Changing the 3D models
+
+You don't need the Blender app. The scripts use Blender's Python package, which needs Python 3.13:
+
+```
+python3.13 -m venv env
+env/bin/pip install bpy pillow
+env/bin/python models/build.py led     # build one part
+env/bin/python models/build.py         # build everything, about 10 minutes
+```
 
 ## Roadmap
 
@@ -66,4 +80,4 @@ Everyone is welcome. Bug reports, project ideas and new parts all help. Please o
 
 GNU Affero General Public License v3.0. You can use, study, change and share WireItUp. If you distribute a modified version or run one as an online service, you must share its source code too.
 
-The 3D view uses [Three.js](https://threejs.org) (MIT license). WireItUp is an independent project and is not affiliated with Arduino.
+The 3D view uses [Three.js](https://threejs.org) (MIT license). The LCD letters come from [oled-font-5x7](https://www.npmjs.com/package/oled-font-5x7) (MIT license). The text is set in IBM Plex Sans (SIL Open Font License). The part models were made for this project. WireItUp is an independent project and is not affiliated with Arduino.
