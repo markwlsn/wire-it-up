@@ -18,10 +18,10 @@ function clean(o) { // accept circuits from older versions and drop anything unk
   const pins = pinIndex(s.parts); s.wires = (s.wires || []).filter(w => pins.has(w.a) && (pins.has(w.b) || (String(w.b)[0] === '@' && Array.isArray(w.e) && w.e.length === 2 && w.e.every(Number.isFinite)))); for (const w of s.wires) if (isLoose(w)) { w.b = '@' + w.id; w.e = onMat(w.e[0], w.e[1]) } else delete w.e; s.n = s.n || 99; s.sig = s.sig || 0; return s;
 }
 function commit(before) { past.push({ s: before }); if (past.length > 120) past.shift(); future = []; refresh() }
-function open(o, keepCode) { const code = S.code; S = clean(o); if (keepCode || S.code === undefined) S.code = keepCode ? code : BLANK; sel = hover = draw = null; tapped = {}; sim.burnt.clear(); pressed.clear(); reroute(S.wires); if (!keepCode) showCode(); refresh() }
+function open(o, keepCode) { const code = S.code; S = clean(o); if (keepCode || S.code === undefined) S.code = keepCode ? code : BLANK; sel = hover = draw = null; grp.clear(); tapped = {}; sim.burnt.clear(); pressed.clear(); reroute(S.wires); if (!keepCode) showCode(); refresh() }
 /* Replace the whole circuit and sketch, in a way Undo can reverse */
-function swapIn(o, code) { const h = { s: pack(), code: S.code }; stop(); $('toast').style.display = 'none'; if (code !== undefined) o.code = code; open(o); past.push(h); future = []; render(); if (page !== 'build') go('build'); fit() }
-const step = (a, b) => { if (!a.length) return; const h = a.pop(); b.push(h.code === undefined ? { s: pack() } : { s: pack(), code: S.code }); const o = JSON.parse(h.s); if (h.code !== undefined) o.code = h.code; open(o, h.code === undefined) };
+function swapIn(o, code) { const h = { s: pack(), code: S.code }; stop(); $('toast').style.display = 'none'; if (code !== undefined) o.code = code; open(o); past.push(h); future = []; render(); if (page !== 'build') go('build'); fit(true) }
+const step = (a, b) => { if (!a.length || drag) return; const f = shot(); f.pop = true; const h = a.pop(); b.push(h.code === undefined ? { s: pack() } : { s: pack(), code: S.code }); const o = JSON.parse(h.s); if (h.code !== undefined) o.code = h.code; open(o, h.code === undefined); settle(f, 260) };
 
 /* ---------- Running ---------- */
 const sim = { on: false, circ: null, bd: null, sk: null, L: {}, burnt: new Set(), ang: {}, spin: {}, last: 0, slow: 0, flow: true, cur: new Map(), rec: null, err: null };
@@ -117,7 +117,7 @@ const mix = (a, b, k) => '#' + [1, 3, 5].map(i => { const h = v => parseInt((v.l
 /* An insulated wire: soft shadow, darker edge, colour, and a thin highlight along the top */
 const cable = (d, c) => `<path d="${d}" transform="translate(1 2.2)" stroke="#000" stroke-opacity=".2" stroke-width="4.6"/><path d="${d}" stroke="${c === BLACK ? '#4a4f55' : mix(c, '#000', .38)}" stroke-width="4"/><path d="${d}" stroke="${c}" stroke-width="2.8"/><path d="${d}" transform="translate(-.5 -.7)" stroke="#fff" stroke-opacity=".38" stroke-width=".8"/>`;
 const plug = (e, c) => `<circle cx="${e[0]}" cy="${e[1]}" r="3.7" fill="${c}" stroke="${c === BLACK ? '#5a6067' : mix(c, '#000', .45)}" stroke-width="1.1"/><circle cx="${e[0]}" cy="${e[1]}" r="1.3" fill="#000" fill-opacity=".45"/>`;
-const partSVG = p => { const s = cache[p.id] = DEF[p.t].draw(p, liveOf(p)), b = DEF[p.t].body; return `<g id="g-${p.id}" transform="translate(${p.x * P},${p.y * P}) rotate(${p.r * 90})"><g>${s}</g>${sel === p.id ? `<rect x="${b[0] * P - 5}" y="${b[1] * P - 5}" width="${(b[2] - b[0]) * P + 10}" height="${(b[3] - b[1]) * P + 10}" rx="3" fill="none" stroke="#fff" stroke-width="3"/><rect x="${b[0] * P - 5}" y="${b[1] * P - 5}" width="${(b[2] - b[0]) * P + 10}" height="${(b[3] - b[1]) * P + 10}" rx="3" fill="none" stroke="${HI}" stroke-width="1.6"/>` : ''}</g>` };
+const partSVG = p => { const s = cache[p.id] = DEF[p.t].draw(p, liveOf(p)), b = DEF[p.t].body; return `<g id="g-${p.id}" class="pt" transform="${poseOf(p, held.get(p.id))}"><g>${s}</g><g class="frame"><rect x="${b[0] * P - 5}" y="${b[1] * P - 5}" width="${(b[2] - b[0]) * P + 10}" height="${(b[3] - b[1]) * P + 10}" rx="3" fill="none" stroke="#fff" stroke-width="3"/><rect x="${b[0] * P - 5}" y="${b[1] * P - 5}" width="${(b[2] - b[0]) * P + 10}" height="${(b[3] - b[1]) * P + 10}" rx="3" fill="none" stroke="${HI}" stroke-width="1.6"/></g></g>` };
 function wireColors() {
   const u = uno(), b = kind('bat')[0], first = new Map(), t = kind('tr')[0], blk = new Set(), red = new Set(), n = k => nets(k);
   if (u) { blk.add(n(u.id + ':GND1')); red.add(n(u.id + ':5V')); red.add(n(u.id + ':3V3')) } if (b) { blk.add(n(b.id + ':−')); red.add(n(b.id + ':+')) }
@@ -125,18 +125,23 @@ function wireColors() {
   for (const w of S.wires) { const k = n(w.a); if (!first.has(k)) first.set(k, SIGNAL[w.s % SIGNAL.length]) } return w => { const k = n(w.a); return w.c || (blk.has(k) ? BLACK : red.has(k) ? RED : first.get(k)) };
 }
 function render() {
-  indexPins(); nets = connect(pressed); const col = wireColors(), hot = draw ? nets(draw.a) : hover ? nets(hover) : null; cache = {};
+  indexPins(); nets = connect(pressed); const col = wireColors(); cache = {};
   $('gB').innerHTML = S.parts.filter(p => DEF[p.t].big).map(partSVG).join(''); $('gP').innerHTML = S.parts.filter(p => !DEF[p.t].big).map(partSVG).join('');
-  $('gW').innerHTML = S.wires.filter(w => !draw || w !== draw.re).map(w => {
-    const q = wirePts(w), d = roundPath(q), lit = hot && nets(w.a) === hot, on = sel === w.id, c = w.col = col(w);
-    return `<g fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="${hot && !lit && !draw ? .35 : 1}">${on || lit ? `<path d="${d}" stroke="${HI}" stroke-width="8.5"/><path d="${d}" stroke="#fff" stroke-width="6"/>` : ''}${cable(d, c)}${[q[0], q[q.length - 1]].map((e, i) => !e ? '' : i && isLoose(w) ? `<circle cx="${e[0]}" cy="${e[1]}" r="6.5" fill="#fff" stroke="${HI}" stroke-width="2"/><circle cx="${e[0]}" cy="${e[1]}" r="3" fill="${c}"/>` : plug(e, c)).join('')}</g>`
-  }).join('');
+  $('gW').innerHTML = S.wires.map(w => {
+    const q = heldWires.get(w.id) || wirePts(w), d = roundPath(q), c = w.col = col(w), a = q[0], b = q[q.length - 1]; if (!a) return '';
+    return `<g id="w-${w.id}" class="wr" fill="none" stroke-linecap="round" stroke-linejoin="round"><path class="halo" d="${d}" stroke="${HI}" stroke-width="8.5"/><path class="halo" d="${d}" stroke="#fff" stroke-width="6"/>${cable(d, c)}${plug(a, c)}${isLoose(w) ? `<circle cx="${b[0]}" cy="${b[1]}" r="6.5" fill="#fff" stroke="${HI}" stroke-width="2"/><circle cx="${b[0]}" cy="${b[1]}" r="3" fill="${c}"/>` : plug(b, c)}</g>`
+  }).join(''); marks();
+}
+/* What is selected, pointed at or being drawn. Cheap enough to call for every movement of the mouse */
+function marks() {
+  const hot = draw ? nets(draw.a) : hover ? nets(hover) : null; for (const p of S.parts) $('g-' + p.id)?.classList.toggle('on', isOn(p.id));
+  for (const w of S.wires) { const g = $('w-' + w.id); if (!g) continue; const lit = !!hot && nets(w.a) === hot, c = g.classList; c.toggle('on', isOn(w.id)); c.toggle('lit', lit); c.toggle('dim', !!hot && !lit && !draw); c.toggle('gone', !!draw && w === draw.re) }
   let o = ''; const big = k => { const q = spot(k); return q ? `<circle cx="${q.x * P}" cy="${q.y * P}" r="6.5" fill="${HI}" stroke="#fff" stroke-width="2"/>` : '' };
   if (hot) for (const q of pinMap.values()) if (nets(q.key) === hot) o += `<circle cx="${q.x * P}" cy="${q.y * P}" r="3.6" fill="${HI}" stroke="#fff" stroke-width=".8"/>`;
   if (draw) { const d = roundPath(wirePts(draw)); o += `<path d="${d}" fill="none" stroke="#fff" stroke-width="5.4" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${HI}" stroke-width="3" stroke-linecap="round" ${draw.to || draw.join ? '' : 'stroke-dasharray="7 7"'}/>` + big(draw.a) } if (hover) o += big(hover);
   if (S.pr && (tab === 'measure' || project()?.scope)) for (const [k, c, s, t] of [[S.pr.r, RED, '+', 1], [S.pr.k, BLACK, '−', -1]]) { const q = pinMap.get(k); if (q) o += `<g transform="translate(${q.x * P},${q.y * P})"><g transform="rotate(${30 * t})"><path d="M0 0V-14" stroke="#c9cdd1" stroke-width="2.2" stroke-linecap="round"/><path d="M-1.8 -12h3.6l1.6 6h-6.8z" transform="translate(0 -6)" fill="${mix(c, '#000', .3)}"/><rect x="-4.6" y="-50" width="9.2" height="38" rx="4" fill="${c}" stroke="${mix(c, '#000', .45)}"/><path d="M-1.6 -47V-20" stroke="#fff" stroke-opacity=".35" stroke-width="1.6" stroke-linecap="round"/></g><g transform="rotate(${30 * t}) translate(0 -41) rotate(${-30 * t})">${label(0, 3.4, s, 11)}</g></g>` }
   if (drag && drag.guide !== undefined) { const g = drag.guide * P / 2; o += `<path d="${drag.flat ? `M0 ${g}H${WX * P}` : `M${g} 0V${WY * P}`}" stroke="${HI}" stroke-width="1.2" stroke-dasharray="3 5"/>` }
-  const sw = !draw && S.wires.find(w => w.id === sel);
+  const sw = !draw && !settling && S.wires.find(w => w.id === sel);
   if (sw && sw.cells) { const q = corners(sw.cells), n = q.length - 1; for (let i = 0; i < n; i++) { const [a, b] = [q[i], q[i + 1]], l = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]); if (l < 3) continue; const f = a[1] === b[1]; o += `<rect x="${(a[0] + b[0]) * P / 4 - (f ? 7 : 3.5)}" y="${(a[1] + b[1]) * P / 4 - (f ? 3.5 : 7)}" width="${f ? 14 : 7}" height="${f ? 7 : 14}" rx="2" fill="#fff" stroke="${HI}" stroke-width="1.8"/>` } for (const e of [q[0], q[n]]) o += `<circle cx="${e[0] * P / 2}" cy="${e[1] * P / 2}" r="5.5" fill="#fff" stroke="${HI}" stroke-width="2.2"/>` }
   $('gO').innerHTML = o; pan(); if (page === 'build') $('help').textContent = draw ? HELPWIRE : HELP; $('undo').disabled = !past.length; $('redo').disabled = !future.length;
 }
@@ -153,15 +158,15 @@ function flowPaint(dt) {
 function tip() { const t = $('tip'), q = hover && spot(hover); if (!q || page !== 'build') { t.style.display = 'none'; return } let s = q.p ? nice(q) : draw ? 'Join these two wires' : 'Loose end. Click to carry on'; if (sim.on && q.p) { const v = sim.circ.at(hover); if (v !== null && uno()) s += `: ${v.toFixed(2)} V` } t.textContent = s; t.style.display = 'block'; const x = q.x * P * view.k + view.x, y = q.y * P * view.k + view.y, w = t.offsetWidth; t.style.left = Math.max(4, Math.min($('stage').clientWidth - w - 4, x - w / 2)) + 'px'; t.style.top = (y < 44 ? y + 16 : y - 42) + 'px' }
 const reading = p => { const l = sim.L[p.id]; if (!sim.on || !l || ['uno', 'bb', 'lcd', 'sonar', 'dht', 'pir', 'servo', 'ic', 'ne555'].includes(p.t)) return ''; const mA = l.rms && (p.t === 'tr') ? l.rms : l.mA; return `${volts(l.V)}, ${Math.abs(mA) >= 100 ? Math.abs(mA).toFixed(0) : Math.abs(mA).toFixed(2)} mA` };
 function inspector() {
-  const b = $('ins'), p = part(sel), w = S.wires.find(w => w.id === sel); b.style.display = (p || w) && page === 'build' && !drag ? 'flex' : 'none'; if (!p && !w) return; let h = '';
+  const b = $('ins'), p = part(sel), w = S.wires.find(w => w.id === sel); const n = [...grp].filter(i => part(i)).length, k = grp.size - n; b.style.display = (p || w || grp.size) && page === 'build' && !drag?.moved && !band ? 'flex' : 'none'; if (!p && !w && !grp.size) return; let h = ''; if (grp.size) h = `<b>${[n && n + (n > 1 ? ' parts' : ' part'), k && k + (k > 1 ? ' wires' : ' wire')].filter(Boolean).join(' and ')}</b>` + (n ? '<button data-act="dup">Duplicate</button>' : '');
   if (w) h = [RED, BLACK, ...SIGNAL].map(c => `<button class="sw" data-c="${c}" aria-label="Wire colour ${c}" style="background:${c}"></button>`).join('') + '<button data-c="">Auto colour</button>' + (w.m ? '<button data-act="auto">Auto path</button>' : '');
   if (p) {
     const d = DEF[p.t]; h = `<b>${d.name}</b>`; if (d.vals) h += `<select id="val" aria-label="${d.vals.label}">${d.vals.opts.map(v => `<option value="${v}" ${v === p.v ? 'selected' : ''}>${(d.vals.fmt || String)(v)}</option>`).join('')}</select>`;
     for (const c of d.ctl || []) h += c.toggle ? `<span class="seg3">${c.toggle.map((t, i) => `<button data-k="${c.k}" data-v="${i}" aria-pressed="${p.c[c.k] === i}">${t}</button>`).join('')}</span>` : `<label for="c-${c.k}">${c.label}<input type="range" id="c-${c.k}" data-k="${c.k}" min="${c.min}" max="${c.max}" step="${c.step}" value="${p.c[c.k]}"><output>${p.c[c.k]} ${c.unit}</output></label>`;
-    if (!d.big) h += '<button data-act="rot">Rotate</button>'; h += `<span class="live" id="live">${reading(p)}</span>`
+    if (!d.big) h += '<button data-act="rot">Rotate</button>'; if (p.t !== 'uno') h += '<button data-act="dup">Duplicate</button>'; h += `<span class="live" id="live">${reading(p)}</span>`
   } b.innerHTML = h + '<button data-act="del">Delete</button>';
 }
-const HELP = 'Click two pins to run a wire. Drag a section of a wire to slide it. Arrow keys nudge a part, R rotates, Delete removes, Esc cancels.', HELPWIRE = 'Click a pin to connect, or an empty spot to leave the wire there and carry on later. Esc cancels.';
+const HELP = 'Click two pins to run a wire. Drag on the mat to select with a box. Right-drag to move around, scroll to zoom.', HELPWIRE = 'Click a pin to connect, or an empty spot to leave the wire there and carry on later. Esc cancels.';
 function refresh() { indexPins(); check(); if (sim.on) rebuild(); render(); showNotes(); learn(); inspector(); tip(); if (tab === 'measure') measure(); if (page === 'sch') Schematic.show(); if (page === 'pcb') Pcb.show(); if (page === 'd3') View3D.show(); save() }
 
 /* ---------- Editing ---------- */
@@ -177,120 +182,58 @@ function addWire(a, b, re, cells) {
 function parkWire(d) { const before = pack(), w = d.re || { id: 'w' + S.n++, s: S.sig++ }; if (!d.re) S.wires.push(w); w.a = d.a; w.b = '@' + w.id; w.e = [d.q.x, d.q.y]; w.m = simplify(corners(d.cells)); reroute([w]); commit(before) }
 /* Two loose ends meet: the wires become one */
 function joinWire(d, o) { if (joined(d.a, o.a, d.re)) return toast('Those two pins are already connected.'); const before = pack(), w = d.re || { ...o }, m = simplify(corners([...d.cells, ...[...o.cells].reverse().slice(1)])); S.wires = S.wires.filter(x => x !== o && x !== w); S.wires.push(w); w.a = d.a; w.b = o.a; w.m = m; delete w.e; reroute([w]); commit(before) }
-function remove() { if (!sel) return; const before = pack(), id = sel; S.wires = S.wires.filter(w => w.id !== id && w.a.split(':')[0] !== id && w.b.split(':')[0] !== id); S.parts = S.parts.filter(p => p.id !== id); if (S.pr && Object.values(S.pr).some(k => k && k.startsWith(id + ':'))) S.pr = null; sel = null; hover = null; commit(before) }
-function rotate() { const p = part(sel); if (!p || DEF[p.t].big) return; const before = pack(); p.r = (p.r + 1) % 4; clampPart(p); const ids = new Set([p.id]); reroute([...touching(ids), ...crossing(ids)]); commit(before) }
+function remove() {
+  const ids = new Set(chosen()); if (!ids.size) return; const before = pack(), gone = w => ids.has(w.id) || ids.has(w.a.split(':')[0]) || ids.has(w.b.split(':')[0]); vanish([...ids, ...S.wires.filter(gone).map(w => w.id)]);
+  S.wires = S.wires.filter(w => !gone(w)); S.parts = S.parts.filter(p => !ids.has(p.id)); if (S.pr && Object.values(S.pr).some(k => k && ids.has(k.split(':')[0]))) S.pr = null; choose([]); hover = null; commit(before);
+}
+function rotate() { const p = part(sel); if (!p || DEF[p.t].big) return; smoothly(() => { const before = pack(); p.r = (p.r + 1) % 4; clampPart(p); const ids = new Set([p.id]); reroute([...touching(ids), ...crossing(ids)]); commit(before) }, 200) }
 function boxOf(p) { const t = bodyOf(p), q = pinsOf(p); return [Math.min(t[0], ...q.map(q => q.x)), Math.min(t[1], ...q.map(q => q.y)), Math.max(t[2], ...q.map(q => q.x)), Math.max(t[3], ...q.map(q => q.y))] }
 function clampPart(p) { const b = boxOf(p); if (b[0] < 1) p.x += Math.ceil(1 - b[0]); if (b[1] < 1) p.y += Math.ceil(1 - b[1]); if (b[2] > WX - 1) p.x -= Math.ceil(b[2] - WX + 1); if (b[3] > WY - 1) p.y -= Math.ceil(b[3] - WY + 1) }
 /* An empty place on the mat for a new part, near what is already there */
 function freeSpot(p) { const boxes = S.parts.map(boxOf), [x0, y0, x1, y1] = bounds(), cx = (x0 + x1) / 2; let best = null, m = 1e9; for (let y = 1; y < WY - 1; y++)for (let x = 1; x < WX - 1; x++) { p.x = x; p.y = y; const b = boxOf(p); if (b[0] < 1 || b[1] < 1 || b[2] > WX - 1 || b[3] > WY - 1) continue; const d = Math.abs((b[0] + b[2]) / 2 - cx) * .7 + Math.abs(b[1] - y1 + 1) * 1.6; if (d < m && !boxes.some(q => b[0] < q[2] + 1 && b[2] > q[0] - 1 && b[1] < q[3] + 1.5 && b[3] > q[1] - 1.5)) { m = d; best = [x, y] } } if (best)[p.x, p.y] = best }
 const bounds = () => { if (!S.parts.length) return [20, 10, 60, 30]; const b = S.parts.map(boxOf); return [Math.min(...b.map(q => q[0])), Math.min(...b.map(q => q[1])), Math.max(...b.map(q => q[2])), Math.max(...b.map(q => q[3]))] };
 
-/* ---------- Pointer input ---------- */
-const cv = $('cv'), at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left - view.x) / view.k / P, (e.clientY - r.top - view.y) / view.k / P] };
-function nearPin(x, y, d, only) { let best = null, m = d; for (const q of pinMap.values()) { if (only && !only(q)) continue; const l = Math.hypot(q.x - x, q.y - y) - (DEF[q.p.t].big ? 0 : .05); if (l < m) { m = l; best = q.key } } return best }
-const nearLoose = (x, y, d, but) => { let best = null, m = d; for (const w of S.wires) if (w !== but && isLoose(w)) { const l = Math.hypot(w.e[0] - x, w.e[1] - y); if (l < m) { m = l; best = w } } return best };
-const onWire = (w, x, y) => (w.cells || []).some(c => Math.hypot((c % GX) / 2 - x, ((c / GX) | 0) / 2 - y) < .36);
-function hit(x, y, touch) {
-  const l = nearLoose(x, y, touch ? .9 : .6); if (l && !nearPin(x, y, Math.hypot(l.e[0] - x, l.e[1] - y))) return { plug: l, keep: l.a, loose: true }; const sw = S.wires.find(w => w.id === sel);
-  if (sw && sw.cells) { const q = corners(sw.cells), n = q.length - 1; for (const [e, o] of [[q[0], 'b'], [q[n], 'a']]) if (Math.hypot(e[0] / 2 - x, e[1] / 2 - y) < .5) return { plug: sw, keep: sw[o] }; if (onWire(sw, x, y)) return { wire: sw } }
-  let k = nearPin(x, y, .42, q => !DEF[q.p.t].big); if (k) return { pin: k }; const rev = [...S.parts].reverse(), p = rev.find(p => !DEF[p.t].big && inBox(bodyOf(p), x, y)); if (p) return { part: p };
-  k = nearPin(x, y, touch ? .55 : .4); if (k) return { pin: k }; const w = [...S.wires].reverse().find(w => onWire(w, x, y)); if (w) return { wire: w }; const b = rev.find(p => DEF[p.t].big && inBox(bodyOf(p), x, y)); return b ? { part: b } : {};
-}
-/* draw: a = the pin it starts from, re = the wire being changed, fix = the path already laid, q = where the end is now, to or join = what it would connect to */
-function preview(x, y) {
-  const d = draw, near = nearPin(x, y, .75), n = near && pinMap.get(near), o = d.a[0] === '@' ? null : nearLoose(x, y, n ? Math.min(.75, Math.hypot(n.x - x, n.y - y)) : .75, d.re); d.join = o; d.home = !o && near === d.a; d.to = o || d.home ? null : near; hover = o ? o.b : d.to;
-  const [mx, my] = onMat(x, y), q = d.q = o ? { x: o.e[0], y: o.e[1] } : d.to ? n : { x: mx, y: my }, laid = d.fix && cellsOf(d.fix), back = laid ? laid.lastIndexOf(q.y * 2 * GX + q.x * 2) : -1;
-  if (back > 0) { d.cells = laid.slice(0, back + 1); return } const s = d.fix ? d.fix[d.fix.length - 1].map(v => v / 2) : [spot(d.a).x, spot(d.a).y], c = route(s[0], s[1], q.x, q.y); d.cells = laid ? [...laid, ...c.slice(1)] : c;
-}
-/* The end of the wire was put down here. up: by letting go after a drag, not by a click */
-function putDown(x, y, up) {
-  preview(x, y); const d = draw, { a, re, to, join, q } = d, s = spot(a); if (d.home && up) return;
-  const busy = !to && !join && !d.home && (S.wires.some(w => w !== re && onWire(w, q.x, q.y)) || S.parts.some(p => !DEF[p.t].big && inBox(bodyOf(p), q.x, q.y)));
-  if (busy) { toast('Click a pin to connect, or an empty spot to leave the wire there.'); render(); return }
-  draw = null; hover = null;
-  if (to) addWire(a, to, re, d.fix && d.cells); else if (join) joinWire(d, join); else if (a[0] === '@') toast('One end of a wire has to stay connected.'); else if (!d.home && Math.hypot(q.x - s.x, q.y - s.y) >= 1 && !(re && isLoose(re) && q.x === re.e[0] && q.y === re.e[1])) parkWire(d);
-  render(); inspector(); tip();
-}
-function startDrag(p, x, y, before) { const ids = new Set([p.id]); if (p.t === 'bb') { const b = bodyOf(p); S.parts.forEach(q => { if (!DEF[q.t].big && inBox(b, q.x, q.y)) ids.add(q.id) }) } drag = { ids, x, y, p, start: S.parts.filter(q => ids.has(q.id)).map(q => [q, q.x, q.y]), before, moved: false } }
-/* Slide one straight section of a wire sideways, snapping to the lanes between holes */
-function nearSeg(w, x, y) { const q = corners(w.cells); let best = 0, m = 1e9; for (let i = 0; i < q.length - 1; i++) { const [a, b] = [q[i], q[i + 1]], cx = Math.max(Math.min(a[0], b[0]), Math.min(Math.max(a[0], b[0]), x * 2)), cy = Math.max(Math.min(a[1], b[1]), Math.min(Math.max(a[1], b[1]), y * 2)), d = Math.hypot(cx - x * 2, cy - y * 2); if (d < m) { m = d; best = i } } return { q, i: best, flat: q[best][1] === q[best + 1][1] } }
-function startSlide(w, x, y, before) {
-  let { q, i, flat } = nearSeg(w, x, y); const n = q.length - 1, ax = flat ? 0 : 1, len = Math.abs(q[i][ax] - q[i + 1][ax]); if (!len) return;
-  const dir = Math.sign(q[i + 1][ax] - q[i][ax]), stp = (p, k) => { const r = [...p]; r[ax] += k; return r }, A = q[i], B = q[i + 1], stub = len >= 3 ? 1 : 0; if (i + 1 === n) q.splice(n, 1, stp(B, -dir * stub), stp(B, -dir * stub), B); if (i === 0) { q.splice(0, 1, A, stp(A, dir * stub), stp(A, dir * stub)); i = 2 }
-  indexPins(); buildOcc(new Set([w])); drag = { slide: w, q, i, flat, ax: flat ? 1 : 0, from: flat ? y * 2 : x * 2, at: q[i][flat ? 1 : 0], before, moved: false, ids: new Set() };
-}
-function moveSlide(x, y) {
-  const d = drag, v = Math.max(0, Math.min(d.ax ? GY - 1 : GX - 1, Math.round(d.at + (d.ax ? y : x) * 2 - d.from))); if (v === d.v || (d.v === undefined && v === d.at)) return; const m = d.q.map(p => [...p]); m[d.i][d.ax] = m[d.i + 1][d.ax] = v;
-  const lane = cellsOf([m[d.i], m[d.i + 1]]); if (lane.length > 1 && lane.some(c => occ[d.flat ? 0 : 1][c])) return; d.v = v; d.moved = true; d.slide.m = simplify(m); d.slide.cells = cellsOf(d.slide.m); d.guide = S.wires.some(w => w !== d.slide && w.cells && corners(w.cells).some((p, i, q) => i && p[d.ax] === v && q[i - 1][d.ax] === v)) ? v : undefined;
-}
-function moveDrag(x, y) {
-  if (drag.slide) return moveSlide(x, y); let dx = Math.round(x - drag.x), dy = Math.round(y - drag.y); const [p, px, py] = drag.start.find(s => s[0] === drag.p) || drag.start[0]; p.x = px + dx; p.y = py + dy; clampPart(p); dx = p.x - px; dy = p.y - py;
-  if (dx === drag.dx && dy === drag.dy) return; drag.dx = dx; drag.dy = dy; if (dx || dy) drag.moved = true; drag.start.forEach(([q, a, b]) => { q.x = a + dx; q.y = b + dy }); reroute(touching(drag.ids), true);
-}
-const pts = new Map(); let pinch = null, slip = null, raf = 0, last = null, downPin = null, pressId = null;
-const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; const [x, y, t] = last; if (draw) preview(x, y); else if (drag) moveDrag(x, y); else { const h = hit(x, y, t), was = hover; hover = h.pin || (h.loose ? h.plug.b : null); cv.style.cursor = probing ? 'crosshair' : h.loose ? 'crosshair' : h.plug ? 'grab' : h.pin ? 'crosshair' : h.wire ? (nearSeg(h.wire, x, y).flat ? 'ns-resize' : 'ew-resize') : h.part ? (sim.on && h.part.t === 'btn' ? 'pointer' : 'grab') : 'default'; if (was === hover) return tip() } render(); tip() }) };
-cv.addEventListener('pointerdown', e => {
-  if (e.button) return; document.activeElement?.blur?.(); cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; draw = drag = slip = null; return }
-  const [x, y] = at(e), touch = e.pointerType === 'touch', h = hit(x, y, touch);
-  if (probing) { const k = nearPin(x, y, .75); if (k) { const before = pack(); S.pr = { ...S.pr, [probing]: k }; probing = null; commit(before) } else probing = null; measure(); learn(); return }
-  if (draw) return putDown(x, y);
-  if (h.plug) { draw = { a: h.keep, cells: [], re: h.plug, grab: h.loose && corners(h.plug.cells) }; downPin = [x, y]; sel = null; indexPins(); buildCost(); buildOcc(new Set([h.plug])); preview(x, y); inspector(); render(); return } sel = null;
-  if (h.pin) { indexPins(); buildCost(); buildOcc(new Set()); draw = { a: h.pin, cells: [] }; downPin = [x, y] }
-  else if (h.wire) { sel = h.wire.id; const twice = tapped.id === sel && e.timeStamp - tapped.t < 400; tapped = { id: sel, t: e.timeStamp }; if (twice) { tapped = {}; autoPath(); return } startSlide(h.wire, x, y, pack()) }
-  else if (h.part && sim.on && h.part.t === 'btn') { pressId = h.part.id; pressed.add(pressId); rebuild() } else if (h.part) { sel = h.part.id; startDrag(h.part, x, y, pack()) } else slip = [e.clientX - view.x, e.clientY - view.y]; render(); inspector();
-});
-cv.addEventListener('pointermove', e => {
-  if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
-  if (pinch && pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; view.x += x - pinch.x; view.y += y - pinch.y; zoom(d / pinch.d, x, y); pinch = { d, x, y }; return }
-  if (slip) { view.x = e.clientX - slip[0]; view.y = e.clientY - slip[1]; pan(); tip(); return } last = [...at(e), e.pointerType === 'touch']; later();
-});
-cv.addEventListener('pointerup', e => {
-  pts.delete(e.pointerId); if (pinch) { if (!pts.size) pinch = null; return } slip = null; if (pressId) { pressed.delete(pressId); pressId = null; rebuild(); render() }
-  if (draw && downPin) { const [x, y] = at(e); if (Math.hypot(x - downPin[0], y - downPin[1]) > .6) putDown(x, y, true); else if (draw.grab) { draw.fix = draw.grab; buildOcc(new Set()); preview(x, y); render() } } downPin = null; if (drag && last && drag.moved) moveDrag(...at(e)); endDrag();
-});
-function endDrag() {
-  if (!drag) return; const d = drag; drag = null; if (d.slide) { if (d.moved) { tapped = {}; commit(d.before) } else { render(); inspector() } return }
-  if (d.moved || d.fresh) { reroute([...touching(d.ids), ...crossing(d.ids)]); commit(d.before) } else { if (d.p.t === 'sw') { d.p.c.on = d.p.c.on ? 0 : 1; commit(d.before) } render(); inspector() }
-}
-cv.addEventListener('pointercancel', () => { pts.clear(); pinch = slip = draw = null; downPin = null; if (pressId) { pressed.delete(pressId); pressId = null; rebuild() } endDrag(); render() });
-cv.addEventListener('pointerleave', () => { if (!draw && !drag && hover) { hover = null; render(); tip() } });
-cv.addEventListener('wheel', e => { e.preventDefault(); if (e.ctrlKey || Math.abs(e.deltaX) < 1) zoom(Math.exp(-e.deltaY * .0015), e.clientX, e.clientY); else { view.x -= e.deltaX; view.y -= e.deltaY; pan(); tip() } }, { passive: false });
-function zoom(f, cx, cy) { if (page !== 'build') return (page === 'sch' ? Schematic : page === 'pcb' ? Pcb : View3D).zoom(f); const r = cv.getBoundingClientRect(); cx = (cx ?? r.left + r.width / 2) - r.left; cy = (cy ?? r.top + r.height / 2) - r.top; const k = Math.max(.25, Math.min(3, view.k * f)); f = k / view.k; view = { x: cx - (cx - view.x) * f, y: cy - (cy - view.y) * f, k }; pan(); tip() }
-function fit() { if (page !== 'build') return (page === 'sch' ? Schematic : page === 'pcb' ? Pcb : View3D).fit(); const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; const [x0, y0, x1, y1] = bounds(), W = (x1 - x0 + 5) * P, H = (y1 - y0 + 5) * P, k = Math.max(.42, Math.min(1.5, w / W, h / H)); view = { k, x: w / 2 - (x0 + x1) / 2 * P * k, y: h / 2 - (y0 + y1 - .6) / 2 * P * k }; if (W * k > w + 2) { const b = kind('bb')[0]; if (b) view.x = Math.min(12 - x0 * P * k, w - (b.x + 31.5) * P * k) } pan(); tip() }
-
 /* ---------- Parts drawer ---------- */
-const CATS = ['Basics', 'Power', 'Sensors', 'Outputs', 'Chips', 'Boards'], icon = t => { const p = newPart(t, 0, 0, 'i'), d = DEF[t], b = boxOf(p), w = (b[2] - b[0] + .6) * P, h = (b[3] - b[1] + .6) * P, s = t === 'seg' ? 1 : 1; return `<svg viewBox="${(b[0] - .3) * P} ${(b[1] - .3) * P} ${w * s} ${h * s}" aria-hidden="true">${d.draw(p, {}).replace(/<text.*?<\/text>/g, t === 'res' || !d.big ? '' : '$&')}</svg>` };
+/* [short name, heading, the part whose picture stands for it] */
+const CATS = [['Basics', 'Basics', 'led'], ['Boards', 'Boards', 'uno'], ['Controls', 'Buttons and controls', 'pot'], ['Sensors', 'Sensors', 'sonar'], ['Displays', 'Lights and displays', 'lcd'], ['Motors', 'Motors and sound', 'servo'], ['Power', 'Power', 'bat'], ['Chips', 'Chips', 'ic']], icon = t => { const p = newPart(t, 0, 0, 'i'), d = DEF[t], b = boxOf(p), w = (b[2] - b[0] + .6) * P, h = (b[3] - b[1] + .6) * P; return `<svg viewBox="${(b[0] - .3) * P} ${(b[1] - .3) * P} ${w} ${h}" aria-hidden="true">${d.draw(p, {}).replace(/<text.*?<\/text>/g, t === 'res' || !d.big ? '' : '$&')}</svg>` };
 function drawer(q = '') {
   q = q.trim().toLowerCase(); const ok = t => { const d = DEF[t]; return !q || q.split(/\s+/).every(w => (d.name + ' ' + d.tags + ' ' + d.about + ' ' + d.cat).toLowerCase().includes(w)) }; const l = Object.keys(DEF).filter(ok);
-  $('parts').innerHTML = CATS.map(c => { const k = l.filter(t => DEF[t].cat === c); return k.length ? `<h2>${c}</h2>` + k.map(t => `<button class="part" data-add="${t}" title="${esc(DEF[t].about)}">${icon(t)}<span>${DEF[t].name}</span></button>`).join('') : '' }).join('') || '<p class="mute">No part matches. Try what it does, like “distance” or “sound”.</p>';
+  $('parts').innerHTML = CATS.map(([c, name]) => { const k = l.filter(t => DEF[t].cat === c); return k.length ? `<h2 id="c-${c}">${name}</h2>` + k.map(t => `<button class="part" data-add="${t}" title="${esc(DEF[t].about)}">${icon(t)}<span>${DEF[t].name}</span></button>`).join('') : '' }).join('') || '<p class="mute">No part matches. Try what it does, like “distance” or “sound”.</p>';
 }
-$('find').addEventListener('input', e => drawer(e.target.value));
-let place = null; const box = $('parts');
-box.addEventListener('pointerdown', e => { const b = e.target.closest('[data-add]'); if (!b || e.button) return; place = { t: b.dataset.add, x: e.clientX, y: e.clientY, before: pack(), id: e.pointerId, b, touch: e.pointerType === 'touch' } });
-addEventListener('pointermove', e => {
-  if (!place || e.pointerId !== place.id) return;
-  if (!place.p) { const dx = Math.abs(e.clientX - place.x), dy = Math.abs(e.clientY - place.y); if (dx + dy < 8) return; const r = $('drawer').getBoundingClientRect(), out = e.clientX > r.right - 14 || e.clientY > r.bottom - 4; if (!out) return; if (page !== 'build') go('build'); const [x, y] = at(e); place.p = newPart(place.t, Math.round(x), Math.round(y), 'p' + S.n++); S.parts.push(place.p); sel = place.p.id; startDrag(place.p, x, y, place.before); drag.fresh = true } last = [...at(e), false]; later()
-});
-const dropPart = e => { if (!place || e.pointerId !== place.id) return; const q = place; place = null; if (!q.p) return; q.b.skip = true; setTimeout(() => { q.b.skip = false }, 50); const r = cv.getBoundingClientRect(); if (e.type === 'pointerup' && e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom) { if (drag) { moveDrag(...at(e)); endDrag() } } else { drag = null; open(q.before, true) } };
-addEventListener('pointerup', dropPart); addEventListener('pointercancel', dropPart);
-box.addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (!b || b.skip) return; if (page !== 'build') go('build'); const before = pack(), p = newPart(b.dataset.add, 0, 0, 'p' + S.n++); freeSpot(p); S.parts.push(p); sel = p.id; const ids = new Set([p.id]); reroute(crossing(ids)); commit(before); const [x0, y0, x1, y1] = boxOf(p), s = view.k * P; if (x0 * s + view.x < 0 || y0 * s + view.y < 0 || x1 * s + view.x > cv.clientWidth || y1 * s + view.y > cv.clientHeight) fit() });
+$('find').addEventListener('input', e => { drawer(e.target.value); $('parts').scrollTo(0, 0); spy() });
+/* The category bar jumps to a section, and shows which one you are looking at */
+$('cats').innerHTML = CATS.map(([c, name, t]) => `<button data-cat="${c}" title="${name}">${icon(t)}<span>${c}</span></button>`).join('');
+const wide = () => getComputedStyle($('parts')).display === 'flex', headAt = h => wide() ? h.nextElementSibling.offsetLeft : h.nextElementSibling.offsetTop - h.offsetHeight - 6;
+let jumping = 0;
+function spy() { if (jumping) return; const l = $('parts'), at = wide() ? l.scrollLeft : l.scrollTop, end = wide() ? l.scrollLeft + l.clientWidth >= l.scrollWidth - 2 : l.scrollTop + l.clientHeight >= l.scrollHeight - 2, h = [...l.querySelectorAll('h2')]; let on = h[0]; for (const q of h) if (headAt(q) <= at + 60) on = q; if (end && at > 0) on = h[h.length - 1]; light(on?.id.slice(2)) }
+const light = c => { for (const b of $('cats').children) { const on = b.dataset.cat === c; if (on && b.getAttribute('aria-current') !== 'true' && wide()) $('cats').scrollTo({ left: b.offsetLeft - $('cats').offsetLeft - 60, behavior: 'smooth' }); b.setAttribute('aria-current', on) } };
+$('parts').addEventListener('scroll', spy, { passive: true });
+$('cats').onclick = e => { const b = e.target.closest('button'); if (!b) return; if ($('find').value) { $('find').value = ''; drawer() } const h = $('c-' + b.dataset.cat), y = headAt(h); clearTimeout(jumping); jumping = setTimeout(() => { jumping = 0 }, 700); light(b.dataset.cat); $('parts').scrollTo({ [wide() ? 'left' : 'top']: y, behavior: calm.matches ? 'auto' : 'smooth' }) };
+/* Both side panels can be made wider or narrower */
+for (const [id, k, dir, min, max] of [['dragL', '--left', 1, 250, 560], ['dragR', '--right', -1, 300, 680]]) {
+  const g = $(id), size = v => { v = Math.round(Math.max(min, Math.min(max, innerWidth * .45, v))); document.documentElement.style.setProperty(k, v + 'px'); return v }, box = dir > 0 ? $('drawer') : $('side'); const saved = +store.get('wireitup' + k); if (saved) size(saved);
+  g.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); g.setPointerCapture(e.pointerId); const x = e.clientX, w = box.offsetWidth; let v = w; const mv = e => { v = size(w + (e.clientX - x) * dir) }, up = () => { g.removeEventListener('pointermove', mv); store.set('wireitup' + k, v) }; g.addEventListener('pointermove', mv); g.addEventListener('lostpointercapture', up, { once: true }) });
+  g.addEventListener('dblclick', () => { document.documentElement.style.removeProperty(k); store.set('wireitup' + k, '') }); g.addEventListener('keydown', e => { const s = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0; if (s) { e.preventDefault(); e.stopPropagation(); store.set('wireitup' + k, size(box.offsetWidth + s * 20 * dir)) } });
+}
 
 /* ---------- Views, tabs, keys ---------- */
-function go(p) { page = p; for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.view === p); $('cv').style.display = p === 'build' ? 'block' : 'none'; $('alt').hidden = p === 'build'; $('vbar').innerHTML = ''; $('tidy').hidden = p !== 'build'; if (p !== 'd3') View3D.hide(); inspector(); tip(); $('help').textContent = { build: HELP, sch: 'Drag a symbol to move it. The schematic always matches your wiring.', pcb: 'Drag a part to move it, and the copper is routed again. Click a part and press R to rotate it.', d3: 'Drag to look around. Scroll or pinch to zoom.' }[p]; if (p === 'sch') Schematic.show(true); if (p === 'pcb') Pcb.show(true); if (p === 'd3') View3D.show(true); if (p === 'build') { render(); fit() } }
+function go(p) { page = p; for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.view === p); $('cv').style.display = p === 'build' ? 'block' : 'none'; $('alt').hidden = p === 'build'; $('vbar').innerHTML = ''; $('tidy').hidden = $('boxsel').hidden = p !== 'build'; if (p !== 'd3') View3D.hide(); inspector(); tip(); $('help').textContent = { build: HELP, sch: 'Drag a symbol to move it. The schematic always matches your wiring.', pcb: 'Drag a part to move it, and the copper is routed again. Click a part and press R to rotate it.', d3: 'Drag to look around. Scroll or pinch to zoom.' }[p]; if (p === 'sch') Schematic.show(true); if (p === 'pcb') Pcb.show(true); if (p === 'd3') View3D.show(true); if (p === 'build') { render(); fit(true) } }
 function setTab(t) { tab = t; for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.tab === t), b.setAttribute('aria-pressed', b.dataset.tab === t); for (const k of ['learn', 'code', 'measure', 'tools']) $('p-' + k).hidden = k !== t; if (t === 'measure') measure(); if (t === 'learn') learn(); if (t === 'code') { paintCode(); const o = $('sout'); o.scrollTop = o.scrollHeight } render(); store.set('wireitup-tab', t) }
 $('views').onclick = e => { const v = e.target.dataset.view; if (v) go(v) }; $('tabs').onclick = e => { const t = e.target.dataset.tab; if (t) setTab(t) };
 $('undo').onclick = () => step(past, future); $('redo').onclick = () => step(future, past);
-$('tidy').onclick = () => { const before = pack(), was = JSON.stringify(S.wires); S.wires.forEach(w => { delete w.m }); reroute(S.wires); reroute(S.wires); if (JSON.stringify(S.wires) !== was) commit(before) };
-function autoPath() { const w = S.wires.find(w => w.id === sel); if (!w || !w.m) return; const before = pack(); delete w.m; reroute([w]); commit(before) }
-function nudge(dx, dy) { const p = part(sel); if (!p) return; const before = pack(); startDrag(p, 0, 0, before); moveDrag(dx, dy); endDrag() }
-$('zi').onclick = () => zoom(1.25); $('zo').onclick = () => zoom(.8); $('fit').onclick = fit; $('run').onclick = $('rerun').onclick = e => { if (sim.on && e.currentTarget.id === 'run') stop(); else start() };
-$('ins').addEventListener('click', e => { const b = e.target.closest('button'), p = part(sel); if (!b) return; if (b.dataset.act === 'rot') rotate(); else if (b.dataset.act === 'del') remove(); else if (b.dataset.act === 'auto') autoPath(); else if (b.dataset.k) { const before = pack(); p.c[b.dataset.k] = +b.dataset.v; commit(before) } else if ('c' in b.dataset) { const before = pack(); S.wires.find(w => w.id === sel).c = b.dataset.c || undefined; commit(before) } });
+$('tidy').onclick = () => { const f = shot(), before = pack(), was = JSON.stringify(S.wires); S.wires.forEach(w => { delete w.m }); reroute(S.wires); reroute(S.wires); if (JSON.stringify(S.wires) !== was) { commit(before); settle(f, 320) } };
+$('boxsel').onclick = () => { boxMode = !boxMode; $('boxsel').setAttribute('aria-pressed', boxMode) };
+function autoPath() { const w = S.wires.find(w => w.id === sel); if (!w || !w.m) return; smoothly(() => { const before = pack(); delete w.m; reroute([w]); commit(before) }, 260) }
+$('zi').onclick = () => zoom(1.25); $('zo').onclick = () => zoom(.8); $('fit').onclick = () => fit(); $('run').onclick = $('rerun').onclick = e => { if (sim.on && e.currentTarget.id === 'run') stop(); else start() };
+$('ins').addEventListener('click', e => { const b = e.target.closest('button'), p = part(sel); if (!b) return; if (b.dataset.act === 'rot') rotate(); else if (b.dataset.act === 'dup') duplicate(); else if (b.dataset.act === 'del') remove(); else if (b.dataset.act === 'auto') autoPath(); else if (b.dataset.k) { const before = pack(); p.c[b.dataset.k] = +b.dataset.v; commit(before) } else if ('c' in b.dataset) { const before = pack(); S.wires.find(w => w.id === sel).c = b.dataset.c || undefined; commit(before) } });
 $('ins').addEventListener('input', e => { const k = e.target.dataset.k, p = part(sel); if (!k) return; if (!S.hold) S.hold = pack(); p.c[k] = +e.target.value; e.target.nextElementSibling.textContent = e.target.value + ' ' + DEF[p.t].ctl.find(c => c.k === k).unit; rebuild(); cache[p.id] = ''; if (!sim.on) render(); else paint() });
 $('ins').addEventListener('change', e => { const p = part(sel); if (e.target.id === 'val') { const before = pack(), o = DEF[p.t].vals.opts; p.v = o.find(v => String(v) === e.target.value); sim.burnt.delete(p.id); commit(before) } else if (S.hold) { const h = S.hold; delete S.hold; past.push({ s: h }); future = []; check(); showNotes(); $('undo').disabled = false; save() } });
-$('msg').addEventListener('click', e => { const b = e.target.closest('[data-sel]'); if (!b || !b.dataset.sel) return; if (b.dataset.sel === '#code') return setTab('code'); if (page !== 'build') go('build'); sel = b.dataset.sel; render(); inspector() });
+$('msg').addEventListener('click', e => { const b = e.target.closest('[data-sel]'); if (!b || !b.dataset.sel) return; if (b.dataset.sel === '#code') return setTab('code'); if (page !== 'build') go('build'); choose([b.dataset.sel]); marks(); inspector() });
 addEventListener('keydown', e => {
-  if (/SELECT|INPUT|TEXTAREA/.test(e.target.tagName) || $('dlg').open) return; const k = e.key.toLowerCase(), m = e.ctrlKey || e.metaKey; if (m && k === 'z') { e.preventDefault(); e.shiftKey ? step(future, past) : step(past, future) } else if (m && k === 'y') { e.preventDefault(); step(future, past) } else if (m) return;
-  if (page === 'pcb' && k === 'r') return Pcb.rotate(); if (page !== 'build') return; if (k === 'delete' || k === 'backspace') { e.preventDefault(); remove() } else if (k === 'r') rotate(); else if (k.startsWith('arrow') && part(sel) && e.target.getAttribute?.('role') !== 'tab') { e.preventDefault(); nudge(k === 'arrowright' ? 1 : k === 'arrowleft' ? -1 : 0, k === 'arrowdown' ? 1 : k === 'arrowup' ? -1 : 0) } else if (k === 'escape') { probing = null; draw = null; sel = null; hover = null; render(); inspector(); tip(); measure() }
+  if (/SELECT|INPUT|TEXTAREA/.test(e.target.tagName) || $('dlg').open) return; const k = e.key.toLowerCase(), m = e.ctrlKey || e.metaKey; if (m && k === 'z') { e.preventDefault(); e.shiftKey ? step(future, past) : step(past, future) } else if (m && k === 'y') { e.preventDefault(); step(future, past) } else if (m && page === 'build' && 'acxvd'.includes(k) && k.length === 1) {
+    if (k === 'a') { e.preventDefault(); choose([...S.parts, ...S.wires].map(q => q.id)); marks(); inspector() } else if (k === 'd') { e.preventDefault(); duplicate() } else if (k === 'v') { if (clip) { e.preventDefault(); paste() } } else if (chosen().some(i => part(i))) { e.preventDefault(); copyOut(); if (k === 'x') remove(); else toast('Copied. Press Ctrl+V to paste.', 1800) } return
+  } else if (m) return;
+  if (page === 'pcb' && k === 'r') return Pcb.rotate(); if (page !== 'build') return; if (k === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); space = true; if (!drag && !band && !slip) cv.style.cursor = 'grab' } else if (k === 'delete' || k === 'backspace') { e.preventDefault(); remove() } else if (k === 'r') rotate(); else if (k.startsWith('arrow') && chosen().some(i => part(i)) && e.target.getAttribute?.('role') !== 'tab') { e.preventDefault(); nudge(k === 'arrowright' ? 1 : k === 'arrowleft' ? -1 : 0, k === 'arrowdown' ? 1 : k === 'arrowup' ? -1 : 0) } else if (k === 'escape') { if (drag?.moved) return cancelDrag(); probing = null; draw = null; choose([]); hover = null; if (band) { band = null; $('band').className = '' } if (boxMode) $('boxsel').click(); marks(); inspector(); tip(); measure() }
 });
 
 /* ---------- Code editor ---------- */
@@ -414,11 +357,11 @@ $('dlg').addEventListener('change', e => { if (e.target.id === 'pick' && e.targe
 /* ---------- Start ---------- */
 const hotLoad = window.claude?.hot;
 async function boot(d) {
-  drawer(); let s = d?.s, learnt = d?.proj; if (!s) s = store.get('wireitup'); if (learnt === undefined) { try { learnt = JSON.parse(store.get('wireitup-learn') || 'null') } catch { } }
+  drawer(); light('Basics'); let s = d?.s, learnt = d?.proj; if (!s) s = store.get('wireitup'); if (learnt === undefined) { try { learnt = JSON.parse(store.get('wireitup-learn') || 'null') } catch { } }
   try { if (location.hash.startsWith('#c=')) { s = await openText(location.hash.slice(3)); learnt = null; history.replaceState(null, '', location.pathname + location.search) } } catch { toast('That link is damaged.') }
   proj = learnt && learnt.kind ? learnt : null; if (proj && !project()) proj = null; if (proj?.seen) proj.seen = null; if (project()?.scope) tdiv = project().scope[0];
   try { const o = JSON.parse(s); open(o.code === undefined ? { ...o, code: PROJECTS[0].code.replace('ledPin = 9', 'ledPin = 13') } : o) } catch { const pj = PROJECTS[0]; proj = { kind: 'project', id: 'blink', step: 2, done: [true, true] }; open({ ...buildProject(pj), code: pj.code }) }
   setTab(store.get('wireitup-tab') || 'learn'); go('build');
 }
 hotLoad?.snapshot?.(() => ({ s: full(), proj: proj && { ...proj, seen: null } })); hotLoad?.ready ? hotLoad.ready(boot) : boot(hotLoad?.data);
-let sized = [0, 0]; const ro = new ResizeObserver(() => { const w = $('stage').clientWidth, h = $('stage').clientHeight; if (page === 'd3') { sized = [w, h]; View3D.resize(); return } if (Math.abs(w - sized[0]) > 1 || Math.abs(h - sized[1]) > 50 || page !== 'build') { sized = [w, h]; fit() } }); ro.observe($('stage'));
+let sized = [0, 0]; const ro = new ResizeObserver(() => { const w = $('stage').clientWidth, h = $('stage').clientHeight; if (page === 'd3') { sized = [w, h]; View3D.resize(); return } if (Math.abs(w - sized[0]) > 1 || Math.abs(h - sized[1]) > 50 || page !== 'build') { sized = [w, h]; fit(true) } }); ro.observe($('stage'));

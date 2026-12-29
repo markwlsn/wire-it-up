@@ -18,20 +18,23 @@
 </header>
 <main>
   <aside id="drawer" aria-label="Parts">
-    <input id="find" type="search" placeholder="Find a part" aria-label="Find a part by name or by what it does" autocomplete="off">
+    <input id="find" type="search" placeholder="Find a part or module" aria-label="Find a part by name or by what it does" autocomplete="off">
+    <nav id="cats" aria-label="Kinds of parts"></nav>
     <div id="parts"></div>
   </aside>
+  <div id="dragL" class="grip" role="separator" aria-orientation="vertical" aria-label="Width of the parts list" tabindex="0"></div>
   <section id="center">
     <div id="stage">
       <svg id="cv" role="application" aria-label="Circuit workbench"><defs><pattern id="dots" width="80" height="80" patternUnits="userSpaceOnUse"><path d="M16 0V80M32 0V80M48 0V80M64 0V80M0 16H80M0 32H80M0 48H80M0 64H80" stroke="var(--grid)" stroke-width=".7"/><path d="M0 0V80M0 0H80" stroke="var(--grid2)" stroke-width="1.4"/></pattern></defs>
-        <g id="root"><rect x="-4000" y="-4000" width="9600" height="8800" fill="url(#dots)"/><g id="gB"></g><g id="gW"></g><g id="gF"></g><g id="gP"></g><g id="gO"></g></g></svg>
+        <g id="root"><rect x="-4000" y="-4000" width="9600" height="8800" fill="url(#dots)"/><g id="gB"></g><g id="gL"></g><g id="gW"></g><g id="gF"></g><g id="gP"></g><g id="gX"></g><g id="gO"></g></g></svg>
       <div id="alt" hidden></div>
       <div id="vbar"></div>
-      <div id="tip"></div><div id="ins"></div><div id="toast" role="status"></div>
-      <div id="zoom"><button id="zo" aria-label="Zoom out">−</button><button id="zi" aria-label="Zoom in">+</button><button id="fit">Fit</button><button id="tidy">Tidy up</button></div>
+      <div id="band"></div><div id="tip"></div><div id="ins"></div><div id="toast" role="status"></div>
+      <div id="zoom"><button id="zo" aria-label="Zoom out">−</button><button id="zi" aria-label="Zoom in">+</button><button id="fit">Fit</button><button id="boxsel" aria-pressed="false" title="Drag anywhere to select with a box. Or hold Shift">Box select</button><button id="tidy">Tidy up</button></div>
     </div>
     <footer><ul id="msg" aria-live="polite"></ul><p id="help"></p></footer>
   </section>
+  <div id="dragR" class="grip" role="separator" aria-orientation="vertical" aria-label="Width of the side panel" tabindex="0"></div>
   <aside id="side">
     <div id="tabs" role="tablist"><button data-tab="learn" role="tab">Learn</button><button data-tab="code" role="tab">Code</button><button data-tab="measure" role="tab">Measure</button><button data-tab="tools" role="tab">Tools</button></div>
     <div id="p-learn" class="panel" role="tabpanel"></div>
@@ -44,6 +47,7 @@
     <div id="p-tools" class="panel" role="tabpanel" hidden></div>
   </aside>
 </main>
+<div id="carry" aria-hidden="true"></div>
 <dialog id="dlg" aria-label="Your circuits"></dialog>
 <script src="js/pictures.js"></script>
 <script src="js/parts.js"></script>
@@ -56,6 +60,7 @@
 <script src="js/pcb.js"></script>
 <script src="js/view3d.js"></script>
 <script src="js/tools.js"></script>
+<script src="js/edit.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

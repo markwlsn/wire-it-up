@@ -48,13 +48,13 @@ const DEF = {
     name: 'Resistor', cat: 'Basics', ref: 'R', pins: [['1', 0, 0], ['2', 4, 0]], body: [.7, -.5, 3.3, .5], tags: 'ohm limit current', about: 'Limits current. Every LED needs one.', vals: { label: 'Resistance', opts: [47, 100, 220, 330, 470, 1000, 2200, 4700, 10000, 47000, 100000, 1000000], fmt: ohm, def: 220 }
   },
   btn: {
-    name: 'Button', cat: 'Basics', ref: 'SW', pins: [['L1', 0, 0], ['R1', 2, 0], ['L2', 0, 3], ['R2', 2, 3]], body: [-.4, .4, 2.4, 2.6], tags: 'push switch press input', about: 'Connects its left and right sides while you press it.'
+    name: 'Button', cat: 'Controls', ref: 'SW', pins: [['L1', 0, 0], ['R1', 2, 0], ['L2', 0, 3], ['R2', 2, 3]], body: [-.4, .4, 2.4, 2.6], tags: 'push switch press input', about: 'Connects its left and right sides while you press it.'
   },
   sw: {
-    name: 'Slide switch', cat: 'Basics', ref: 'SW', pins: [['1', 0, 0], ['C', 1, 0], ['2', 2, 0]], body: [-.6, -1.7, 2.6, -.35], tags: 'toggle on off', about: 'Joins the middle leg to one side or the other. Click it to flip.', ctl: [{ k: 'on', label: 'Position', toggle: ['Left', 'Right'], def: 0 }]
+    name: 'Slide switch', cat: 'Controls', ref: 'SW', pins: [['1', 0, 0], ['C', 1, 0], ['2', 2, 0]], body: [-.6, -1.7, 2.6, -.35], tags: 'toggle on off', about: 'Joins the middle leg to one side or the other. Click it to flip.', ctl: [{ k: 'on', label: 'Position', toggle: ['Left', 'Right'], def: 0 }]
   },
   pot: {
-    name: 'Potentiometer', cat: 'Basics', ref: 'RV', pins: [['1', 0, 0], ['W', 1, 0], ['2', 2, 0]], body: [-.8, -3.5, 2.8, -.45], tags: 'knob dial variable resistor volume', about: 'A knob. Its middle leg gives a voltage between the outer two.', vals: { label: 'Resistance', opts: [1000, 10000, 100000], fmt: ohm, def: 10000 }, ctl: [{ k: 'pos', label: 'Knob', min: 0, max: 100, step: 1, unit: '%', def: 50 }]
+    name: 'Potentiometer', cat: 'Controls', ref: 'RV', pins: [['1', 0, 0], ['W', 1, 0], ['2', 2, 0]], body: [-.8, -3.5, 2.8, -.45], tags: 'knob dial variable resistor volume', about: 'A knob. Its middle leg gives a voltage between the outer two.', vals: { label: 'Resistance', opts: [1000, 10000, 100000], fmt: ohm, def: 10000 }, ctl: [{ k: 'pos', label: 'Knob', min: 0, max: 100, step: 1, unit: '%', def: 50 }]
   },
   cap: {
     name: 'Capacitor', cat: 'Basics', ref: 'C', pins: [['+', 0, 0], ['−', 1, 0]], body: [-.7, -3.2, 1.7, -.5], tags: 'store charge electrolytic smooth', about: 'Stores charge. The striped side is −.', vals: { label: 'Capacitance', opts: [.1, 1, 10, 47, 100, 470, 1000, 2200], fmt: v => v < 1 ? v * 1000 + ' nF' : v + ' µF', def: 100 }
@@ -66,7 +66,7 @@ const DEF = {
     name: 'NPN transistor', cat: 'Basics', ref: 'Q', pins: [['E', 0, 0], ['B', 1, 0], ['C', 2, 0]], body: [-.5, -2.4, 2.5, -.4], tags: '2n2222 bc547 amplifier switch', about: 'A small current into B switches a big current from C to E.'
   },
   rgb: {
-    name: 'RGB LED', cat: 'Basics', ref: 'LED', pins: [['R', 0, 0], ['−', 1, 0], ['G', 2, 0], ['B', 3, 0]], body: [-.4, -3, 3.4, -.5], tags: 'colour light mix', about: 'Three LEDs in one, sharing a − leg. Mix them to make any colour.'
+    name: 'RGB LED', cat: 'Displays', ref: 'LED', pins: [['R', 0, 0], ['−', 1, 0], ['G', 2, 0], ['B', 3, 0]], body: [-.4, -3, 3.4, -.5], tags: 'colour light mix', about: 'Three LEDs in one, sharing a − leg. Mix them to make any colour.'
   },
   /* ---------- Power ---------- */
   bat: {
@@ -99,19 +99,19 @@ const DEF = {
   },
   /* ---------- Outputs ---------- */
   buz: {
-    name: 'Buzzer', cat: 'Outputs', ref: 'BZ', pins: [['+', 0, 0], ['−', 3, 0]], body: [-.6, -4.2, 3.6, -.45], tags: 'sound speaker tone piezo alarm', about: 'Makes a sound. Use tone() for notes.'
+    name: 'Buzzer', cat: 'Motors', ref: 'BZ', pins: [['+', 0, 0], ['−', 3, 0]], body: [-.6, -4.2, 3.6, -.45], tags: 'sound speaker tone piezo alarm', about: 'Makes a sound. Use tone() for notes.'
   },
   servo: {
-    name: 'Servo motor', cat: 'Outputs', big: 1, ref: 'M', pins: [['GND', 2, 0], ['V+', 3, 0], ['SIG', 4, 0]], body: [0, 2.4, 9, 8], tags: 'sg90 angle arm', about: 'Turns to the angle you ask for, 0 to 180°.', pwr: ['V+', 'GND', 4]
+    name: 'Servo motor', cat: 'Motors', big: 1, ref: 'M', pins: [['GND', 2, 0], ['V+', 3, 0], ['SIG', 4, 0]], body: [0, 2.4, 9, 8], tags: 'sg90 angle arm', about: 'Turns to the angle you ask for, 0 to 180°.', pwr: ['V+', 'GND', 4]
   },
   motor: {
-    name: 'DC motor', cat: 'Outputs', big: 1, ref: 'M', pins: [['+', 3, 0], ['−', 4, 0]], body: [0, 1, 8, 8.5], tags: 'fan spin wheel', about: 'Spins. It needs more current than a pin can give, so use a transistor.'
+    name: 'DC motor', cat: 'Motors', big: 1, ref: 'M', pins: [['+', 3, 0], ['−', 4, 0]], body: [0, 1, 8, 8.5], tags: 'fan spin wheel', about: 'Spins. It needs more current than a pin can give, so use a transistor.'
   },
   lcd: {
-    name: 'LCD 16x2 (I2C)', cat: 'Outputs', big: 1, ref: 'DS', pins: [['GND', 2, 0], ['VCC', 3, 0], ['SDA', 4, 0], ['SCL', 5, 0]], body: [0, .6, 31, 13], tags: 'display screen text liquidcrystal', about: 'Shows two lines of 16 characters. Address 0x27.', pwr: ['VCC', 'GND', 4.5]
+    name: 'LCD 16x2 (I2C)', cat: 'Displays', big: 1, ref: 'DS', pins: [['GND', 2, 0], ['VCC', 3, 0], ['SDA', 4, 0], ['SCL', 5, 0]], body: [0, .6, 31, 13], tags: 'display screen text liquidcrystal', about: 'Shows two lines of 16 characters. Address 0x27.', pwr: ['VCC', 'GND', 4.5]
   },
   seg: {
-    name: '7-segment display', cat: 'Outputs', ref: 'DS', pins: [['g', 0, 0], ['f', 1, 0], ['K1', 2, 0], ['a', 3, 0], ['b', 4, 0], ['e', 0, 6], ['d', 1, 6], ['K2', 2, 6], ['c', 3, 6], ['dp', 4, 6]], body: [-.5, .4, 4.5, 5.6], tags: 'number digit counter', about: 'Shows a digit. K legs go to GND, and each segment needs a resistor.'
+    name: '7-segment display', cat: 'Displays', ref: 'DS', pins: [['g', 0, 0], ['f', 1, 0], ['K1', 2, 0], ['a', 3, 0], ['b', 4, 0], ['e', 0, 6], ['d', 1, 6], ['K2', 2, 6], ['c', 3, 6], ['dp', 4, 6]], body: [-.5, .4, 4.5, 5.6], tags: 'number digit counter', about: 'Shows a digit. K legs go to GND, and each segment needs a resistor.'
   },
   /* ---------- Chips ---------- */
   ic: {
