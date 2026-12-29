@@ -12,10 +12,10 @@ class Circuit {
   constructor(o) {
     this.o = o; const f = this.f = connect(o.press), idx = this.idx = new Map(), dead = o.dead || new Set();
     this.pins = o.pins || []; for (const l of ['R', 'D', 'C', 'L', 'E', 'I', 'Q', 'G', 'U', 'N', 'M', 'O', 'G555', 'K']) this[l] = []; this.beats = [];
-    this.t = 0; this.cache = new Map(); this.span = 0; this.edges = []; this.trip = null; let slowest = 160;
+    this.t = 0; this.cache = new Map(); this.power = new Map(); this.span = 0; this.edges = []; this.sets = []; this.trip = null; let slowest = 160;
     const node = k => { k = f(k); if (!idx.has(k)) idx.set(k, idx.size); return idx.get(k) };
     const two = (list, p, a, b, more) => { const e = { p, ka: p.id + ':' + a, kb: p.id + ':' + b, a: node(p.id + ':' + a), b: node(p.id + ':' + b), I: 0, sI: 0, sV: 0, sQ: 0, ...more }; list.push(e); this.edges.push([e.a, e.b]); return e };
-    const near = (...k) => k.slice(1).forEach(x => this.edges.push([k[0], x])), charge = (p, a, b, F, more) => two(this.C, p, a, b, { F, v: 0, v1: 0, hi: 0, lo: 0, ...more });
+    const near = (...k) => { this.sets.push(k); k.slice(1).forEach(x => this.edges.push([k[0], x])) }, charge = (p, a, b, F, more) => two(this.C, p, a, b, { F, v: 0, v1: 0, hi: 0, lo: 0, ...more });
     const bjt = (p, c, b, e, m, more) => { const q = { p, m, kc: p.id + ':' + c, kb: p.id + ':' + b, ke: p.id + ':' + e, c: node(p.id + ':' + c), b: node(p.id + ':' + b), e: node(p.id + ':' + e), vbe: 0, vbc: 0, ic: 0, ib: 0, sI: 0, sB: 0, sV: 0, main: 1, ...more }; this.N.push(q); near(q.e, q.b, q.c); return q };
     const reg = (p, i, g, o, m) => { const q = { p, ki: p.id + ':' + i, ko: p.id + ':' + o, i: node(p.id + ':' + i), g: node(p.id + ':' + g), o: node(p.id + ':' + o), st: 0, I: 0, sW: 0, sI: 0, vo: 5, drop: 2, s: 1, ...m }; this.Q.push(q); near(q.i, q.o, q.g) };
     for (const p of S.parts) {
@@ -45,15 +45,15 @@ class Circuit {
         case 'ne555': { const k = n => node(p.id + ':' + n); this.G555.push({ p, q: false, vcc: k('VCC'), gnd: k('GND'), tr: k('TRIG'), th: k('THR'), rs: k('RST'), ct: k('CTL'), hi: two(this.R, p, 'VCC', 'OUT', { g: 0 }), lo: two(this.R, p, 'OUT', 'GND', { g: 0 }), dis: two(this.R, p, 'DIS', 'GND', { g: 0 }) }); R('VCC', 'CTL', 5000); R('CTL', 'GND', 1e4); break }
         /* Other parts describe themselves, in modules.js and components.js. K is anything that switches: test(now) gives its state and set() applies it.
            The rest are the building blocks: J a diode, bjt, fet, L, C, src a source, op an op-amp, reg a regulator. */
-        default: if (!dead.has(p.id)) DEF[p.t].net?.({
-          p, d: DEF[p.t], t: () => this.t, R: (a, b, r, more) => two(this.R, p, a, b, { g: r ? 1 / r : 0, ...more }), D: (a, b, vf) => D(a, b, lightDiode(vf), { led: 1 }), out: (a, v, r) => two(this.E, p, a, 'GND', { v: t => this.powered(p) ? v(t) : 0, r }),
-          K: (test, set, key, soft) => { this.K.push({ p, test, set, key, soft, st: undefined }) }, on: () => this.powered(p), v: (a, b) => this.V[node(p.id + ':' + a)] - this.V[node(p.id + ':' + b)], down: () => o.press === true || o.press.has(p.id), mem: make => o.board?.mem(p.id, make),
+        default: { const seat = new Map(), spot = k => { let i = seat.get(k); if (i === undefined) seat.set(k, i = node(p.id + ':' + k)); return i }; if (!dead.has(p.id)) DEF[p.t].net?.({
+          p, f, d: DEF[p.t], t: () => this.t, R: (a, b, r, more) => two(this.R, p, a, b, { g: r ? 1 / r : 0, ...more }), D: (a, b, vf) => D(a, b, lightDiode(vf), { led: 1 }), out: (a, v, r) => two(this.E, p, a, 'GND', { v: t => this.powered(p) ? v(t) : 0, r }),
+          K: (test, set, key, soft) => { this.K.push({ p, test, set, key, soft, st: undefined }) }, on: () => this.powered(p), v: (a, b) => this.V[spot(a)] - this.V[spot(b)], down: () => o.press === true || o.press.has(p.id), mem: make => o.board?.mem(p.id, make),
           J: (a, b, m, more) => D(a, b, m, more), C: (a, b, F, more) => charge(p, a, b, F, more), L: (a, b, H, r, more) => two(this.L, p, a, b, { H, r, i: 0, i1: 0, hi: 0, lo: 0, ...more }), bjt: (c, b, e, m, more) => bjt(p, c, b, e, m, more), src: (a, b, m) => { if (m.f) slowest = Math.min(slowest, 1e6 / m.f / 48); if (m.f || m.edge) this.ac = true; return two(this.E, p, a, b, { main: 1, ...m }) },
           I: (a, b, i) => two(this.I, p, a, b, { i }), fet: (d, g, s, m, more) => { const q = { p, m, kd: p.id + ':' + d, ks: p.id + ':' + s, d: node(p.id + ':' + d), g: node(p.id + ':' + g), s: node(p.id + ':' + s), vgs: 0, vds: 0, I: 0, sI: 0, sV: 0, main: 1, ...more }; this.M.push(q); near(q.d, q.s, q.g); return q },
-          op: (ip, im, out, vp, vn, m) => { const q = { p, kp: p.id + ':' + vp, kn: p.id + ':' + vn, ko: p.id + ':' + out, ip: node(p.id + ':' + ip), im: node(p.id + ':' + im), o: node(p.id + ':' + out), vp: node(p.id + ':' + vp), vn: node(p.id + ':' + vn), st: 1, I: 0, sI: 0, hi: 1.5, lo: 1.5, ro: 60, ...m }; this.O.push(q); near(q.o, q.vp, q.vn); near(q.vn, q.ip, q.im) }, reg: (i, g, o, m) => reg(p, i, g, o, m), beat: f => { this.beats.push(f) },
+          op: (ip, im, out, vp, vn, m) => { const q = { p, kp: p.id + ':' + vp, kn: p.id + ':' + vn, ko: p.id + ':' + out, ip: node(p.id + ':' + ip), im: node(p.id + ':' + im), o: node(p.id + ':' + out), vp: node(p.id + ':' + vp), vn: node(p.id + ':' + vn), st: 1, I: 0, sI: 0, hi: 1.5, lo: 1.5, ro: 60, ...m }; this.O.push(q); near(q.o, q.vp, q.vn); near(q.vn, q.ip, q.im); this.sets.push([q.o, q.vp, q.vn, q.ip, q.im]); if (q.mul) { q.st = 9; q.x = q.mul.map(k => node(p.id + ':' + k)); q.a = q.b = 0; near(q.vn, ...q.x); this.sets.push([q.o, q.vp, q.vn, ...q.x]) } return q }, reg: (i, g, o, m) => reg(p, i, g, o, m), beat: f => { this.beats.push(f) }, fine: us => { slowest = Math.min(slowest, us) },
           /* A logic chip. m has the names of its pins and what it does, as in chips.js */
-          chip: m => { const u = { p, m, vcc: node(p.id + ':' + m.vcc), gnd: node(p.id + ':' + m.gnd), in: m.ins.map(k => { two(this.R, p, k, m.gnd, { g: 1e-7 }); return node(p.id + ':' + k) }), hi: m.outs.map(k => two(this.R, p, m.vcc, k, { g: 0 })), lo: m.outs.map(k => two(this.R, p, k, m.gnd, { g: 0 })), lv: m.ins.map(() => 0), was: null, q: m.q0 ?? 0, on: false, c: p.c }; this.U.push(u); return u }
-        });
+          chip: m => { const u = { p, m, vcc: node(p.id + ':' + m.vcc), gnd: node(p.id + ':' + m.gnd), in: m.ins.map(k => { two(this.R, p, k, m.gnd, { g: 1e-7 }); return node(p.id + ':' + k) }), hi: m.outs.map(k => two(this.R, p, m.vcc, k, { g: 0 })), lo: m.outs.map(k => two(this.R, p, k, m.gnd, { g: 0 })), lv: m.ins.map(() => 0), was: null, q: m.q0 ?? 0, on: false, c: p.c, v: k => this.V[spot(k)] - this.V[u.gnd] }; this.U.push(u); return u }
+        }) }
       }
     }
     const u = uno(); this.g = []; this.pinNode = range(22).map(() => -1);
@@ -64,9 +64,10 @@ class Circuit {
       for (let i = 0; i < 22; i++) { const r = f(kPin(i)); if (idx.has(r)) this.pinNode[i] = idx.get(r) }
       this.io = range(22).filter(i => this.pinNode[i] >= 0).map(i => ({ i, key: kPin(i), n: this.pinNode[i], I: 0, sI: 0, peak: 0 }));
     } else this.io = [];
-    const n = this.n = idx.size, square = () => Array.from({ length: n }, () => new Float64Array(n + 1)); this.A = square(); this.B = square(); this.V = new Float64Array(n); this.V0 = new Float64Array(n); for (const k of this.K) k.set(k.st = k.test());
-    this.moves = this.C.length > 0 || this.L.length > 0 || !!this.ac; this.timed = this.moves || this.G555.length > 0 || this.O.length > 0; this.bent = this.D.length + this.N.length + this.M.length > 0;
-    this.max = Math.min(slowest, this.G555.length ? 60 : this.moves ? 160 : 2000); this.floor = this.max / 128; this.event = this.max / 32; this.h = this.max / 16; this.h1 = 0; this.jump = true;
+    const n = this.n = idx.size, square = () => Array.from({ length: n }, () => new Float64Array(n + 1)); this.A = square(); this.B = square(); this.rows = Array(n); this.gone = new Uint8Array(n); this.slots = new Int32Array(n * n); this.from = new Int32Array(n + 1); this.plan(); this.V = new Float64Array(n); this.V0 = new Float64Array(n); for (const k of this.K) k.set(k.st = k.test());
+    this.moves = this.C.length > 0 || this.L.length > 0 || !!this.ac; this.timed = this.moves || this.G555.length > 0 || this.O.length > 0; this.bent = this.D.length + this.N.length + this.M.length > 0 || this.O.some(q => q.mul);
+    /* A 555 with a small capacitor runs fast, so it is followed in smaller steps */
+    const least = Math.min(...this.C.map(c => c.F)) * 1e6; this.max = Math.min(slowest, this.G555.length ? Math.max(4, Math.min(60, least * 600)) : this.moves ? 160 : 2000); this.floor = this.max / 128; this.event = this.max / 32; this.h = this.max / 16; this.h1 = 0; this.jump = true;
     /* Without an Uno, the − side of the first supply counts as 0 V */
     const src = u ? null : this.E.find(e => DEF[e.p.t].source || e.p.t === 'bat') || this.E[0]; this.zero = src ? src.b : -1;
     /* Nodes with any path to the Uno's power. Anything else is floating. */
@@ -77,7 +78,7 @@ class Circuit {
       this.t = w.t; if (this.v5 && w.v5) this.v5.over = w.v5.over; for (const [k, i] of idx) { const j = w.idx.get(k); if (j !== undefined) this.V[i] = w.V[j] }
     }
   }
-  powered(p) { const [a, b, min] = DEF[p.t].pwr, x = this.idx.get(this.f(p.id + ':' + a)), y = this.idx.get(this.f(p.id + ':' + b)); return x !== undefined && y !== undefined && this.V[x] - this.V[y] >= min }
+  powered(p) { let q = this.power.get(p); if (!q) { const [a, b, min] = DEF[p.t].pwr; this.power.set(p, q = [this.idx.get(this.f(p.id + ':' + a)), this.idx.get(this.f(p.id + ':' + b)), min]) } return q[0] !== undefined && q[1] !== undefined && this.V[q[0]] - this.V[q[1]] >= q[2] }
   at(key) { const i = this.idx.get(this.f(key)); return i === undefined ? null : this.V[i] }
 
   /* Everything that is a straight line at this moment: resistors, sources, capacitors, and switches as they stand */
@@ -99,7 +100,7 @@ class Circuit {
     if (off) return;
     for (const q of this.Q) if (q.st === 1) { g(q.i, q.o, 10); cur(q.o, q.i, 10 * q.drop * q.s) } else if (q.st === 2) { A[q.o][q.o] += 10; A[q.o][q.g] -= 10; A[q.i][q.o] -= 10; A[q.i][q.g] += 10; cur(q.i, q.o, 10 * q.vo * q.s) }
     for (const q of this.O) {
-      const y = 1 / q.ro; if (q.st === 9) continue; if (q.st > 0) { if (q.oc) continue; g(q.vp, q.o, y); cur(q.o, q.vp, q.hi * y) } else if (q.st < 0) { g(q.o, q.vn, y); cur(q.vn, q.o, q.lo * y) }
+      const y = 1 / q.ro; if (q.st === 9 || q.mul) continue; if (q.st > 0) { if (q.oc) continue; g(q.vp, q.o, y); cur(q.o, q.vp, q.hi * y) } else if (q.st < 0) { g(q.o, q.vn, y); cur(q.vn, q.o, q.lo * y) }
       else { const k = y * 2e5, s = V[q.o] > (V[q.vp] + V[q.vn]) / 2 ? q.vp : q.vn; for (const [r, m] of [[q.o, 1], [s, -1]]) { const T = A[r]; T[q.o] += m * y; T[q.vp] -= m * y / 2; T[q.vn] -= m * y / 2; T[q.ip] -= m * k; T[q.im] += m * k; T[n] += m * k * 5e-4 } }
     }
   }
@@ -120,6 +121,10 @@ class Circuit {
       const m = q.m, s = m.s, w = s * (V[q.d] - V[q.s]) < 0, d = w ? q.s : q.d, e = w ? q.d : q.s; let x = s * (V[q.g] - V[e]), y = s * (V[d] - V[e]); if (q.sw === w) { x = Math.max(q.vgs - 1.5, Math.min(q.vgs + 1.5, x)); y = Math.min(q.vds + 6, y) } if (Math.abs(x - s * (V[q.g] - V[e])) > 1e-3) ok = false; q.sw = w; q.vgs = x; q.vds = y;
       fetAt(x, y, m); const { gm, gds } = DEV, i = s * (DEV.i - gm * x - gds * y), G = gds + 1e-9, T = A[d], U = A[e]; T[q.g] += gm; T[e] -= gm + G; T[d] += G; U[q.g] -= gm; U[e] += gm + G; U[d] -= G; T[n] -= i; U[n] += i;
     }
+    for (const q of this.O) if (q.mul && q.st !== 9) {
+      const [x1, x2, y1, y2, z] = q.x, y = 1 / q.ro, a = q.a = V[x1] - V[x2], b = q.b = V[y1] - V[y2], f = a * b / 10 + V[z], hi = V[q.vp] - q.hi, lo = V[q.vn] + q.lo, r = f > (V[q.vp] + V[q.vn]) / 2 ? q.vp : q.vn, clip = f > hi ? hi : f < lo ? lo : null;
+      for (const [k, m] of [[q.o, 1], [r, -1]]) { const T = A[k]; T[q.o] += m * y; if (clip !== null) { T[n] += m * y * clip; continue } T[x1] -= m * y * b / 10; T[x2] += m * y * b / 10; T[y1] -= m * y * a / 10; T[y2] += m * y * a / 10; T[z] -= m * y; T[n] -= m * y * a * b / 10 }
+    }
     return ok;
   }
   /* Did the new voltages stay close to the points the tangents were taken at? */
@@ -127,22 +132,39 @@ class Circuit {
     for (const d of this.D) if (Math.abs(V[d.a] - V[d.b] - d.v) > 1e-3) return false;
     for (const q of this.N) { const s = q.m.s; if (Math.abs(s * (V[q.b] - V[q.e]) - q.vbe) > 5e-4 || Math.abs(s * (V[q.b] - V[q.c]) - q.vbc) > 2e-3) return false }
     for (const q of this.M) { const s = q.m.s, d = q.sw ? q.s : q.d, e = q.sw ? q.d : q.s; if (Math.abs(s * (V[q.g] - V[e]) - q.vgs) > 1e-3 || Math.abs(s * (V[d] - V[e]) - q.vds) > 4e-3) return false }
+    for (const q of this.O) if (q.mul && q.st !== 9 && (Math.abs(V[q.x[0]] - V[q.x[1]] - q.a) > 1e-3 || Math.abs(V[q.x[2]] - V[q.x[3]] - q.b) > 1e-3)) return false;
     return true;
   }
+  /* Decides once in which order the nodes are solved: always the one with the fewest neighbors left. steps holds each node and the neighbors it still has */
+  plan() {
+    const n = this.n, near = range(n).map(() => new Set()), left = new Set(range(n)); for (const l of [...this.edges, ...this.sets]) for (const a of l) for (const b of l) if (a !== b) near[a].add(b);
+    this.steps = []; while (left.size) { let p = -1; for (const i of left) if (p < 0 || near[i].size < near[p].size) p = i; left.delete(p); const l = [...near[p]]; for (const a of l) { near[a].delete(p); for (const b of l) if (a !== b) near[a].add(b) } this.steps.push([p, Int32Array.from(l)]) } this.order = Int32Array.from(this.steps.map(q => q[0]));
+  }
+  /* Solves A × V = the last column */
   gauss(A, V) {
-    const n = this.n;
-    for (let i = 0; i < n; i++) {
-      let m = i; for (let k = i + 1; k < n; k++)if (Math.abs(A[k][i]) > Math.abs(A[m][i])) m = k; const T = A[i]; A[i] = A[m]; A[m] = T; const Ai = A[i], piv = Ai[i];
-      for (let k = i + 1; k < n; k++) { const Ak = A[k]; if (Ak[i]) { const x = Ak[i] / piv; for (let c = i; c <= n; c++)Ak[c] -= x * Ai[c] } }
+    const n = this.n, S = this.steps;
+    for (let s = 0; s < n; s++) {
+      const p = S[s][0], l = S[s][1], m = l.length, R = A[p], piv = R[p], r = R[n], small = Math.abs(piv) * 1e9;
+      for (let i = 0; i < m; i++) { const Q = A[l[i]], y = Q[p]; if (y === 0) continue; if (Math.abs(y) > small) return this.careful(A, V, s); const x = y / piv; for (let j = 0; j < m; j++) { const c = l[j]; Q[c] -= x * R[c] } Q[n] -= x * r; Q[p] = 0 }
     }
-    for (let i = n - 1; i >= 0; i--) { let x = A[i][n]; for (let c = i + 1; c < n; c++)x -= A[i][c] * V[c]; V[i] = x / A[i][i] }
+    for (let s = n - 1; s >= 0; s--) { const p = S[s][0], l = S[s][1], R = A[p]; let x = R[n]; for (let j = 0; j < l.length; j++) x -= R[l[j]] * V[l[j]]; V[p] = x / R[p] }
+  }
+  /* The same with a free choice of rows, for when a pivot is too small. What has been eliminated so far stays valid */
+  careful(A, V) {
+    const { n, order: P, rows: T, gone, slots: at, from } = this; let e = 0; gone.fill(0); for (let s = 0; s < n; s++) T[s] = A[P[s]];
+    for (let s = 0; s < n; s++) {
+      const col = P[s]; let m = s, best = Math.abs(T[s][col]), big = best; for (let k = s + 1; k < n; k++) { const x = Math.abs(T[k][col]); if (x > big) { big = x; m = k } } if (best < big * .1) { const q = T[s]; T[s] = T[m]; T[m] = q }
+      const R = T[s], piv = R[col]; gone[col] = 1; from[s] = e; for (let c = 0; c < n; c++) if (R[c] !== 0 && !gone[c]) at[e++] = c; const a = from[s], r = R[n];
+      for (let k = s + 1; k < n; k++) { const Q = T[k], y = Q[col]; if (y === 0) continue; const x = y / piv; for (let i = a; i < e; i++) { const c = at[i]; Q[c] -= x * R[c] } Q[n] -= x * r }
+    }
+    from[n] = e; for (let s = n - 1; s >= 0; s--) { const R = T[s]; let x = R[n]; for (let i = from[s]; i < from[s + 1]; i++) { const c = at[i]; x -= R[c] * V[c] } V[P[s]] = x / R[P[s]] }
   }
   /* Weights of the present, last and earlier value in a rate of change. First order right after a jump, second order otherwise */
   weights(dt) { if (this.jump) return [1, -1, 0]; const r = dt / this.h1; return r > 2.4 ? [1, -1, 0] : [(1 + 2 * r) / (1 + r), -(1 + r), r * r / (1 + r)] }
   newton(dt, shunt = 0, tries = 60) {
     const { A, B, V, n } = this; this.lines(B, dt, V); if (shunt) for (let i = 0; i < n; i++) B[i][i] += shunt;
     if (!this.bent || this.o.off) { this.gauss(B, V); return true }
-    for (let it = 0; it < tries; it++) { for (let i = 0; i < n; i++) { const a = A[i], b = B[i]; for (let c = 0; c <= n; c++) a[c] = b[c] } const ok = this.curves(A, V); this.gauss(A, V); if (ok && this.still(V)) return true }
+    for (let it = 0; it < tries; it++) { for (let i = 0; i < n; i++) A[i].set(B[i]); const ok = this.curves(A, V); this.gauss(A, V); if (ok && this.still(V)) return true }
     return false;
   }
   /* Finds voltages and switch states that agree with each other. False means it could not, so take a smaller step */
@@ -159,8 +181,8 @@ class Circuit {
     for (const e of this.E) if (e.lim) { const v = V[e.a] - V[e.b], want = e.v(this.t), i = (want - v) / e.r; let cc = e.cc || 0; if (!cc) cc = i > e.lim * 1.0001 ? 1 : i < -e.lim * 1.0001 ? -1 : 0; else if (cc > 0 ? v > want : v < want) cc = 0; if (cc !== (e.cc || 0)) { e.cc = cc; change = true } }
     for (const q of this.O) {
       const p = V[q.vp], m = V[q.vn], x = V[q.ip] - V[q.im] + 5e-4, up = (p - m) / 2 - q.hi, dn = q.lo - (p - m) / 2; let st = q.st;
-      if (p - m < 2.4) st = 9; else if (st === 9) st = x > 0 ? 1 : -1; else if (q.oc) { if (q.flip < 4 && (x > 0 ? 1 : -1) !== st) { st = -st; q.flip++ } }
-      else if (st === 0) { if (x * 2e5 > up + 1e-6) st = 1; else if (x * 2e5 < dn - 1e-6) st = -1 } else if (st > 0 ? x * 2e5 < up : x * 2e5 > dn) st = q.flip++ || st * x > 0 ? 0 : -st;
+      if (q.mul) st = p - m < (q.min || 8) ? 9 : 0; else if (p - m < 2.4) st = 9; else if (st === 9) st = x > 0 ? 1 : -1; else if (q.oc) { if (q.flip < 4 && (x > 0 ? 1 : -1) !== st) { st = -st; q.flip++ } }
+      else if (st === 0 && !q.mul) { if (x * 2e5 > up + 1e-6) st = 1; else if (x * 2e5 < dn - 1e-6) st = -1 } else if (!q.mul && (st > 0 ? x * 2e5 < up : x * 2e5 > dn)) st = q.flip++ || st * x > 0 ? 0 : -st;
       if (st !== q.st) { q.st = st; change = true }
     }
     for (const x of this.G) {
@@ -170,7 +192,7 @@ class Circuit {
     /* Every chip reads its inputs before any output changes, so chips that share a clock pass their old values along */
     for (const u of this.U) {
       const vcc = V[u.vcc] - V[u.gnd], on = vcc > 2, m = u.m; if (!on) { if (u.on) { u.on = false; u.q = m.q0 ?? 0; u.was = null; for (const e of u.hi) e.g = 0; for (const e of u.lo) e.g = 0; change = true } continue }
-      for (let i = 0; i < u.in.length; i++) { const r = (V[u.in[i]] - V[u.gnd]) / vcc; if (r > .6) u.lv[i] = 1; else if (r < .4) u.lv[i] = 0 } const now = u.lv.slice(); if (m.step) u.q = m.step(u.q, now, u.was || now, u.c); u.was = now; u.on = true;
+      for (let i = 0; i < u.in.length; i++) { const r = (V[u.in[i]] - V[u.gnd]) / vcc; if (r > .6) u.lv[i] = 1; else if (r < .4) u.lv[i] = 0 } const now = u.lv.slice(); if (m.step) u.q = m.step(u.q, now, u.was || now, u.c, u); u.was = now; u.on = true;
       const o = m.out(u.q, now, u.c); for (let i = 0; i < u.hi.length; i++) { const v = o[i], h = v && !m.oc ? 1 / 40 : 0, l = v === 0 || v === false ? 1 / 40 : 0; if (h !== u.hi[i].g || l !== u.lo[i].g) { u.hi[i].g = h; u.lo[i].g = l; change = true } }
     }
     for (const k of this.K) { const s = k.test(k.st); if (s !== k.st) { k.set(k.st = s); change = true } }
@@ -235,10 +257,10 @@ class Circuit {
     const { V } = this, s = dt; this.span += dt;
     for (const e of this.R) e.I = (V[e.a] - V[e.b]) * e.g; for (const d of this.D) { junctionAt(V[d.a] - V[d.b], d.m); d.I = DEV.i } if (!this.timed) for (const l of this.L) l.I = l.i = (V[l.a] - V[l.b]) / l.r;
     for (const e of this.E) e.I = e.cc ? -e.cc * e.lim : -(e.v(this.t + dt) - (V[e.a] - V[e.b])) / e.r; for (const e of this.I) e.I = e.i();
-    for (const l of [this.R, this.D, this.C, this.L, this.E, this.I]) for (const e of l) { const v = V[e.a] - V[e.b]; e.sI += e.I * s; e.sV += v * s; e.sQ += e.I * e.I * s; if (e.buz) { const up = v > 2.2; if (up && !e.was) e.n = (e.n || 0) + 1; if (up || v < 1) e.was = up } }
+    for (const l of [this.R, this.D, this.C, this.L, this.E, this.I]) for (const e of l) { const v = V[e.a] - V[e.b]; e.sI += e.I * s; e.sV += v * s; e.sQ += e.I * e.I * s; if (e.buz) { const k = e.buz === 1 ? 2.2 : e.buz, up = v > k; if (up && !e.was) e.n = (e.n || 0) + 1; if (up || v < (k > 1 ? 1 : 0)) e.was = up } }
     for (const q of this.N) { bjtAt(q.m.s * (V[q.b] - V[q.e]), q.m.s * (V[q.b] - V[q.c]), q.m); q.ic = q.m.s * DEV.ic; q.ib = q.m.s * DEV.ib; q.sI += q.ic * s; q.sB += q.ib * s; q.sV += (V[q.c] - V[q.e]) * s }
     for (const q of this.M) { const m = q.m.s, x = m * (V[q.d] - V[q.s]); fetAt(m * (V[q.g] - V[x < 0 ? q.d : q.s]), Math.abs(x), q.m); q.I = m * (x < 0 ? -DEV.i : DEV.i); q.sI += q.I * s; q.sV += (V[q.d] - V[q.s]) * s }
-    for (const q of this.O) { const p = V[q.vp], m = V[q.vn], o = V[q.o]; q.I = q.st === 9 || (q.oc && q.st > 0) ? 0 : ((q.st > 0 ? p - q.hi : q.st < 0 ? m + q.lo : (p + m) / 2 + 2e5 * (V[q.ip] - V[q.im] + 5e-4)) - o) / q.ro; q.sI += q.I * s }
+    for (const q of this.O) { const p = V[q.vp], m = V[q.vn], o = V[q.o]; q.I = q.st === 9 || (q.oc && q.st > 0) ? 0 : q.mul ? (Math.max(m + q.lo, Math.min(p - q.hi, (V[q.x[0]] - V[q.x[1]]) * (V[q.x[2]] - V[q.x[3]]) / 10 + V[q.x[4]])) - o) / q.ro : ((q.st > 0 ? p - q.hi : q.st < 0 ? m + q.lo : (p + m) / 2 + 2e5 * (V[q.ip] - V[q.im] + 5e-4)) - o) / q.ro; q.sI += q.I * s }
     for (const q of this.Q) { const v = V[q.o] - V[q.g]; q.I = q.st === 2 ? (q.vo * q.s - v) * 10 : q.st === 1 ? (V[q.i] - V[q.o] - q.drop * q.s) * 10 : 0; q.sW += Math.max(0, (V[q.i] - V[q.o]) * q.I) * s; q.sI += q.I * s }
     for (const e of this.g) { e.I = (e.v - V[e.n]) * e.g; e.sI += e.I * s }
     for (const e of this.io) { const p = this.pins[e.i], y = !p || !p.mode ? 0 : p.mode === 1 ? 1 / 25 : 1 / 35000; e.I = y ? ((p.mode === 2 || this.high(p) ? 5 : 0) - V[e.n]) * y : 0; e.sI += e.I * s; e.peak = Math.max(e.peak, Math.abs(e.I)) }

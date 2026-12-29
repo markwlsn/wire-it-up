@@ -12,6 +12,7 @@ const Schematic = (() => {
     cap: () => L('M0 0L2.7 0M3.3 0L6 0M2.7 -1.1L2.7 1.1M3.3 -1.1L3.3 1.1M1.5 -1.2L1.5 -.6M1.2 -.9L1.8 -.9'), btn: () => L('M0 0L2 0M4 0L6 0M1.9 -.8L4.1 -.8M3 -.8L3 -1.5') + C(2, 0, .18) + C(4, 0, .18),
     buz: () => L('M0 0L1.6 0M4.4 0L6 0M1.6 -1L4.4 -1L4.4 1L1.6 1L1.6 -1') + text(3, .35, 'BZ', 'middle', 11), motor: () => L('M0 0L1.7 0M4.3 0L6 0') + C(3, 0, 1.3) + text(3, .35, 'M', 'middle', 13), bat: () => L('M0 0L2.5 0M3.5 0L6 0M2.5 -1.2L2.5 1.2M2.9 -.6L2.9 .6M3.2 -1.2L3.2 1.2M3.5 -.6L3.5 .6M1.4 -1.2L1.4 -.6M1.1 -.9L1.7 -.9'), tr: () => L('M0 0L1.7 0M4.3 0L6 0M2.1 0C2.4 -.9 2.8 -.9 3 0C3.2 .9 3.6 .9 3.9 0') + C(3, 0, 1.3),
     zen: () => L('M0 0L2.2 0M3.8 0L6 0M3.35 -.9L3.8 -.9L3.8 .9L4.25 .9') + fillP('M2.2 -.9L3.8 0L2.2 .9Z'), ccap: () => L('M0 0L2.7 0M3.3 0L6 0M2.7 -1.1L2.7 1.1M3.3 -1.1L3.3 1.1'), ind: () => L('M0 0L1.2 0' + range(4).map(i => `C${1.2 + i * .9} -1.2 ${2.1 + i * .9} -1.2 ${2.1 + i * .9} 0`).join('') + 'L6 0'),
+    spk: () => L('M0 0L2.3 0M3.3 0L6 0M2.3 -.7L3.3 -.7L3.3 .7L2.3 .7L2.3 -.7M2.3 -.7L1.7 -1.6L3.9 -1.6L3.3 -.7'),
     fuse: () => L('M0 0L6 0M1.6 -.55L4.4 -.55L4.4 .55L1.6 .55L1.6 -.55'), bulb: () => L('M0 0L1.9 0M4.1 0L6 0M2.22 -.78L3.78 .78M2.22 .78L3.78 -.78') + C(3, 0, 1.1), ntc: () => L('M0 0L1.5 0M4.5 0L6 0M1.5 -.6L4.5 -.6L4.5 .6L1.5 .6L1.5 -.6M1.7 1.2L2.3 1.2L4.2 -1.2') + text(4.75, -.95, 'T', 'start', 9), pdiode: () => SYM.dio() + L('M1.9 -2.4L2.7 -1.4M3.1 -2.6L3.9 -1.6') + fillP('M2.95 -1.05L2.35 -1.3L2.8 -1.7ZM4.15 -1.25L3.55 -1.5L4 -1.9Z')
   };
   const TWO = { res: ['1', '2'], load: ['1', '2'], ldr: ['1', '2'], led: ['+', '−'], dio: ['A', 'K'], cap: ['+', '−'], btn: ['L1', 'R1'], buz: ['+', '−'], motor: ['+', '−'], bat: ['+', '−'], tr: ['AC1', 'AC2'] };
@@ -23,7 +24,7 @@ const Schematic = (() => {
 
   function build(wide) {
     const f = netlist(), u = uno(), names = refs(), parts = S.parts.filter(p => p.t !== 'bb'), cnt = new Map(), bat = kind('bat')[0], tr = kind('tr')[0];
-    for (const q of pinMap.values()) if (q.p.t !== 'bb' && !(DEF[q.p.t].brain && /^S[DC][AL]$/.test(q.n))) { const k = f(q.key); (cnt.get(k) || cnt.set(k, new Set()).get(k)).add(q.p.id + (DEF[q.p.t].brain ? q.n : '')) } const busy = key => cnt.get(f(key)).size > 1;
+    for (const q of pinMap.values()) if (q.p.t !== 'bb' && !(DEF[q.p.t].brain && /^S[DC][AL]$/.test(q.n))) { const k = f(q.key); (cnt.get(k) || cnt.set(k, new Set()).get(k)).add(q.p.id + (/^(btn|seg)$/.test(q.p.t) ? '' : q.n)) } const busy = key => cnt.get(f(key)).size > 1;
     /* Supplies and ground. A second supply is only named when it shares the first one's ground */
     const lab = kind('lab')[0], gen = kind('gen')[0], pw = new Map(), gnd = u ? u.id + ':GND1' : lab ? lab.id + ':COM' : bat ? bat.id + ':−' : gen ? gen.id + ':GND' : null, shares = k => f(k) === f(gnd), rail = (k, n) => { if (busy(k) && !pw.has(f(k))) pw.set(f(k), n) };
     if (gnd) pw.set(f(gnd), 'GND'); if (u) { pw.set(f(u.id + ':5V'), '5V'); pw.set(f(u.id + ':3V3'), '3V3') } if (lab && shares(lab.id + ':COM')) { rail(lab.id + ':+', '+' + lab.c.v + ' V'); rail(lab.id + ':−', '−' + lab.c.v + ' V') } if (bat && shares(bat.id + ':−')) rail(bat.id + ':+', valueOf(bat));
@@ -72,7 +73,7 @@ const Schematic = (() => {
   }
   function symbol(o) {
     const { p } = o, sx = o.flip ? -1 : 1; let g = '';
-    if (o.two) { g = `<g transform="translate(${(o.flip ? o.x + o.w : o.x) * G},${o.y * G}) scale(${sx},1)">${SYM[p.t](p)}</g>`; if (o.flip && /buz|motor/.test(p.t)) g = g.replace(/<text x="([\d.]+)"/, '<text transform="translate(84,0) scale(-1,1)" x="$1"'); g += text(o.x + 3, o.y - (/^(led|ldr|pdiode|ptrans)$/.test(p.t) ? 2.9 : p.t === 'motor' || p.t === 'tr' || p.t === 'bulb' ? 1.6 : 1.4), o.ref) + (o.val ? text(o.x + 3, o.y + (p.t === 'motor' || p.t === 'tr' ? 2.3 : 2), o.val, 'middle', 11) : p.t === 'tr' ? text(o.x + 3, o.y + 2.3, '9 V AC', 'middle', 11) : '') }
+    if (o.two) { g = `<g transform="translate(${(o.flip ? o.x + o.w : o.x) * G},${o.y * G}) scale(${sx},1)">${SYM[p.t](p)}</g>`; if (o.flip && /buz|motor/.test(DEF[p.t].sym || p.t)) g = g.replace(/<text x="([\d.]+)"/, '<text transform="translate(84,0) scale(-1,1)" x="$1"'); g += text(o.x + 3, o.y - (/^(led|ldr|pdiode|ptrans)$/.test(p.t) ? 2.9 : p.t === 'spk' ? 2 : (DEF[p.t].sym || p.t) === 'motor' || p.t === 'tr' || p.t === 'bulb' ? 1.6 : 1.4), o.ref) + (o.val ? text(o.x + 3, o.y + ((DEF[p.t].sym || p.t) === 'motor' || p.t === 'tr' ? 2.3 : 2), o.val, 'middle', 11) : p.t === 'tr' ? text(o.x + 3, o.y + 2.3, '9 V AC', 'middle', 11) : '') }
     else {
       const nm = p.t === 'ic' ? o.val : DEF[p.t].name.replace(' board', '').replace(' (I2C)', ''), y = DEF[p.t].glyph;
       if (y) return `<rect x="${o.x * G}" y="${o.y * G}" width="${o.w * G}" height="${o.h * G}" fill="transparent"/><g transform="translate(${(o.x + (o.flip ? o.w : 0)) * G},${o.y * G}) scale(${sx},1)">${L(y.d) + fillP(y.a || 'M0 0Z')}</g>` + o.pins.map(q => L(`M${q.x} ${q.y}L${q.x - q.side} ${q.y}`)).join('') + text(o.x + o.w / 2, o.y - .5, o.ref, 'middle', 12, 'font-weight="500"') + text(o.x + o.w / 2 + (o.w > 6 ? 1.2 : 0), o.y + o.h + .6, y.m || '', 'middle', 10);

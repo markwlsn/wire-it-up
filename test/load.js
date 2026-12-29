@@ -1,6 +1,6 @@
 /* Loads the simulator outside the browser, for the tests. Usage: const { run } = require('./load') */
 const fs = require('fs'), vm = require('vm'), path = require('path'), ROOT = path.join(__dirname, '..');
-const FILES = ['parts', 'modules', 'modules2', 'devices', 'components', 'chips', 'core', 'engine', 'arduino', 'libs', 'layouts', 'labs'].filter(f => fs.existsSync(`${ROOT}/js/${f}.js`));
+const FILES = ['parts', 'modules', 'modules2', 'devices', 'components', 'chips', 'modules3', 'core', 'engine', 'arduino', 'libs', 'wire', 'layouts', 'labs'].filter(f => fs.existsSync(`${ROOT}/js/${f}.js`));
 const ctx = vm.createContext({ console, performance, structuredClone, Math, Set, Map, process, document: { getElementById: () => null } });
 const helpers = `
 let failed = 0, passed = 0;
@@ -16,6 +16,8 @@ function dc(o) { const c = make(o); c.settle(); c.step(1e5); c.out = c.take(); r
 /* Run for ms, then record [t, volts] between two pins for ms more */
 function wave(a, b, skip, ms, o) { const c = make(o); c.advance(skip * 1000); const x = c.idx.get(c.f(a)), y = c.idx.get(c.f(b)), T = [], Y = []; c.pr = { add(t0, t1, V) { T.push(t1); Y.push(V[x] - V[y]) } }; c.take(); c.advance((skip + ms) * 1000); return { c, T, Y, max: Math.max(...Y), min: Math.min(...Y), hz: hz(T, Y), out: c.take() } }
 function hz(T, Y) { let hi = -1e9, lo = 1e9; for (const y of Y) { hi = Math.max(hi, y); lo = Math.min(lo, y) } const m = (hi + lo) / 2, x = []; let armed = false; for (let i = 1; i < Y.length; i++) { if (Y[i] < m - (hi - lo) * .1) armed = true; if (armed && Y[i] >= m) { x.push(T[i - 1] + (T[i] - T[i - 1]) * (m - Y[i - 1]) / (Y[i] - Y[i - 1])); armed = false } } return x.length > 1 ? (x.length - 1) / (x[x.length - 1] - x[0]) * 1e6 : 0 }
+/* Run a sketch on the Uno in S for ms. each(M, circuit, t) is called every step. Gives the text it printed */
+function sketch(src, ms, each, step = 2000) { const b = new Board(); let M; try { M = new Sketch(src, b); b.M = M; const c = b.circ = new Circuit({ press: pressed, pins: b.p, board: b }); b.link(); for (let t = step; t <= ms * 1000; t += step) { M.run(t); b.tick(); c.advance(t); c.settle(); each?.(M, c, t) } return { out: M.out, M, b, c } } catch (e) { if (!(e instanceof SketchError)) throw e; return { out: 'ERR ' + e.line + ': ' + e.message, M, b } } }
 const say = (ok, name, got) => { ok ? passed++ : failed++; console.log((ok ? 'ok   ' : 'FAIL ') + name + '  ' + got) };
 const near = (name, got, want, pct = 2) => say(Math.abs(got - want) <= Math.abs(want) * pct / 100, name, \`got \${+got?.toPrecision?.(5)}, expected \${+want.toPrecision(5)} ±\${pct}%\`);
 const within = (name, got, lo, hi) => say(got >= lo && got <= hi, name, \`got \${+got?.toPrecision?.(5)}, expected \${lo} to \${hi}\`);
