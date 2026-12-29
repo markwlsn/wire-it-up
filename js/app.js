@@ -421,4 +421,4 @@ async function boot(d) {
   setTab(store.get('wireitup-tab') || 'learn'); go('build');
 }
 hotLoad?.snapshot?.(() => ({ s: full(), proj: proj && { ...proj, seen: null } })); hotLoad?.ready ? hotLoad.ready(boot) : boot(hotLoad?.data);
-let sized = [0, 0]; const ro = new ResizeObserver(() => { const w = $('stage').clientWidth, h = $('stage').clientHeight; if (Math.abs(w - sized[0]) > 1 || Math.abs(h - sized[1]) > 50 || page !== 'build') { sized = [w, h]; fit() } }); ro.observe($('stage'));
+let sized = [0, 0]; const ro = new ResizeObserver(() => { const w = $('stage').clientWidth, h = $('stage').clientHeight; if (page === 'd3') { sized = [w, h]; View3D.resize(); return } if (Math.abs(w - sized[0]) > 1 || Math.abs(h - sized[1]) > 50 || page !== 'build') { sized = [w, h]; fit() } }); ro.observe($('stage'));

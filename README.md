@@ -19,7 +19,7 @@ Open `index.html` in a browser. There is nothing to install or build. The 3D vie
 - **Learn.** 13 step-by-step projects that check your wiring, 9 find-the-fault challenges, and calculators.
 - **Schematic.** Drawn from your wiring automatically.
 - **PCB.** Automatic placement and routing for a 2-layer factory board or a 1-layer home-etched board. An Uno circuit becomes a shield. Saves Gerber files and a printable etching sheet.
-- **3D.** Watch your circuit being assembled piece by piece, running live. Every part is modelled in Blender.
+- **3D.** Watch your circuit being assembled piece by piece, running live. Every part is modelled in Blender, and the free camera lets you fly anywhere and go right up to a part.
 
 ## Parts
 
