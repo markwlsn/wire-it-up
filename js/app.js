@@ -9,12 +9,13 @@ let toastT = 0; const toast = (s, ms = 4000) => { const t = $('toast'); t.textCo
 const BLANK = 'void setup() {\n  // runs once at the start\n}\n\nvoid loop() {\n  // runs again and again\n}\n';
 
 /* ---------- Saving and history ---------- */
-const pack = () => JSON.stringify({ pr: S.pr, parts: S.parts, wires: S.wires.map(({ id, a, b, s, c, m }) => ({ id, a, b, s, c, m })), n: S.n, sig: S.sig, sch: S.sch, pcb: S.pcb });
+const pack = () => JSON.stringify({ pr: S.pr, parts: S.parts, wires: S.wires.map(({ id, a, b, s, c, m, e }) => ({ id, a, b, s, c, m, e })), n: S.n, sig: S.sig, sch: S.sch, pcb: S.pcb });
 const full = () => JSON.stringify({ ...JSON.parse(pack()), code: S.code });
 const save = () => { store.set('wireitup', full()); store.set('wireitup-learn', JSON.stringify(proj)) };
+const onMat = (x, y) => [Math.round(Math.max(0, Math.min(WX, x)) * 2) / 2, Math.round(Math.max(0, Math.min(WY, y)) * 2) / 2];
 function clean(o) { // accept circuits from older versions and drop anything unknown
   const s = typeof o === 'string' ? JSON.parse(o) : o; s.parts = (s.parts || []).filter(p => DEF[p.t]).map(p => { const d = newPart(p.t, p.x, p.y, p.id); return { ...d, ...p, v: p.v ?? d.v, c: { ...d.c, ...p.c } } });
-  const pins = pinIndex(s.parts); s.wires = (s.wires || []).filter(w => pins.has(w.a) && pins.has(w.b)); s.n = s.n || 99; s.sig = s.sig || 0; return s;
+  const pins = pinIndex(s.parts); s.wires = (s.wires || []).filter(w => pins.has(w.a) && (pins.has(w.b) || (String(w.b)[0] === '@' && Array.isArray(w.e) && w.e.length === 2 && w.e.every(Number.isFinite)))); for (const w of s.wires) if (isLoose(w)) { w.b = '@' + w.id; w.e = onMat(w.e[0], w.e[1]) } else delete w.e; s.n = s.n || 99; s.sig = s.sig || 0; return s;
 }
 function commit(before) { past.push({ s: before }); if (past.length > 120) past.shift(); future = []; refresh() }
 function open(o, keepCode) { const code = S.code; S = clean(o); if (keepCode || S.code === undefined) S.code = keepCode ? code : BLANK; sel = hover = draw = null; tapped = {}; sim.burnt.clear(); pressed.clear(); reroute(S.wires); if (!keepCode) showCode(); refresh() }
@@ -100,6 +101,7 @@ function check() {
       else if (p.t === 'cap' && !short && A[0].out[p.id]?.V < -1.5) bad('The capacitor is backwards. Power it on and it will pop!', p.id); else if (p.t === 'reg' && !short && A[0].out[p.id]?.W > 1.5) hint(`The 7805 is turning about ${A[0].out[p.id].W.toFixed(1)} W into heat. A real one would need a heatsink.`, p.id);
     } else if ((p.t === 'rgb' || p.t === 'seg') && !short && Math.max(...A.flatMap(a => a.out[p.id]?.all || [0])) > 25) { bad(`${nm}: every colour or segment needs its own resistor.`, p.id); hot = true }
   }
+  for (const w of S.wires) if (isLoose(w)) hint('A wire has a loose end. Click that end to carry on with it.', w.id);
   const said = new Set(); if (!hot && !short) for (const a of A) for (const [i, mA] of a.c.over || []) { if (said.has(i)) continue; said.add(i); bad(`Pin ${i < 14 ? 'D' + i : 'A' + (i - 14)} would have to give about ${Math.round(mA)} mA. Its limit is 40 mA. Use a transistor.`) }
   notes = [...out].sort((a, b) => b[2] - a[2]);
 }
@@ -123,16 +125,16 @@ function render() {
   $('gB').innerHTML = S.parts.filter(p => DEF[p.t].big).map(partSVG).join(''); $('gP').innerHTML = S.parts.filter(p => !DEF[p.t].big).map(partSVG).join('');
   $('gW').innerHTML = S.wires.filter(w => !draw || w !== draw.re).map(w => {
     const q = wirePts(w), d = roundPath(q), lit = hot && nets(w.a) === hot, on = sel === w.id, c = w.col = col(w);
-    return `<g fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="${hot && !lit && !draw ? .35 : 1}"><path d="${d}" stroke="${on ? '#ff7a1a' : '#fff'}" stroke-opacity="${on || lit ? 1 : .65}" stroke-width="${on || lit ? 9 : 6.5}"/><path d="${d}" stroke="${c}" stroke-width="4"/>${[q[0], q[q.length - 1]].map(e => e ? `<circle cx="${e[0]}" cy="${e[1]}" r="4.5" fill="${c}" stroke="#fff" stroke-width="1.2"/>` : '').join('')}</g>`
+    return `<g fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="${hot && !lit && !draw ? .35 : 1}"><path d="${d}" stroke="${on ? '#ff7a1a' : '#fff'}" stroke-opacity="${on || lit ? 1 : .65}" stroke-width="${on || lit ? 9 : 6.5}"/><path d="${d}" stroke="${c}" stroke-width="4"/>${[q[0], q[q.length - 1]].map((e, i) => !e ? '' : i && isLoose(w) ? `<circle cx="${e[0]}" cy="${e[1]}" r="8" fill="#fff" stroke="#ff7a1a" stroke-width="3"/><circle cx="${e[0]}" cy="${e[1]}" r="3.5" fill="${c}"/>` : `<circle cx="${e[0]}" cy="${e[1]}" r="4.5" fill="${c}" stroke="#fff" stroke-width="1.2"/>`).join('')}</g>`
   }).join('');
-  let o = ''; const big = k => { const q = pinMap.get(k); return q ? `<circle cx="${q.x * P}" cy="${q.y * P}" r="8" fill="#ff7a1a" stroke="#fff" stroke-width="2.5"/>` : '' };
+  let o = ''; const big = k => { const q = spot(k); return q ? `<circle cx="${q.x * P}" cy="${q.y * P}" r="8" fill="#ff7a1a" stroke="#fff" stroke-width="2.5"/>` : '' };
   if (hot) for (const q of pinMap.values()) if (nets(q.key) === hot) o += `<circle cx="${q.x * P}" cy="${q.y * P}" r="4.5" fill="#ff7a1a" opacity=".85"/>`;
-  if (draw) { const d = roundPath(wirePts(draw)); o += `<path d="${d}" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#ff7a1a" stroke-width="4" stroke-linecap="round" ${draw.to ? '' : 'stroke-dasharray="7 7"'}/>` + big(draw.a) } if (hover) o += big(hover);
+  if (draw) { const d = roundPath(wirePts(draw)); o += `<path d="${d}" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#ff7a1a" stroke-width="4" stroke-linecap="round" ${draw.to || draw.join ? '' : 'stroke-dasharray="7 7"'}/>` + big(draw.a) } if (hover) o += big(hover);
   if (S.pr && (tab === 'measure' || project()?.scope)) for (const [k, c, s, t] of [[S.pr.r, RED, '+', 1], [S.pr.k, BLACK, '−', -1]]) { const q = pinMap.get(k); if (q) o += `<g transform="translate(${q.x * P},${q.y * P})"><path d="M0 0L${14 * t} -26" stroke="#fff" stroke-width="7" stroke-linecap="round"/><path d="M0 0L${14 * t} -26" stroke="${c}" stroke-width="4" stroke-linecap="round"/><circle cx="${16 * t}" cy="-32" r="11" fill="${c}" stroke="#fff" stroke-width="2"/>${label(16 * t, -27.5, s, 14, '#fff', 'font-weight="700"')}</g>` }
   if (drag && drag.guide !== undefined) { const g = drag.guide * P / 2; o += `<path d="${drag.flat ? `M0 ${g}H${WX * P}` : `M${g} 0V${WY * P}`}" stroke="#ff7a1a" stroke-width="1.5" stroke-dasharray="3 5"/>` }
   const sw = !draw && S.wires.find(w => w.id === sel);
   if (sw && sw.cells) { const q = corners(sw.cells), n = q.length - 1; for (let i = 0; i < n; i++) { const [a, b] = [q[i], q[i + 1]], l = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]); if (l < 3) continue; const f = a[1] === b[1]; o += `<rect x="${(a[0] + b[0]) * P / 4 - (f ? 9 : 4.5)}" y="${(a[1] + b[1]) * P / 4 - (f ? 4.5 : 9)}" width="${f ? 18 : 9}" height="${f ? 9 : 18}" rx="4.5" fill="#fff" stroke="#ff7a1a" stroke-width="2.5"/>` } for (const e of [q[0], q[n]]) o += `<circle cx="${e[0] * P / 2}" cy="${e[1] * P / 2}" r="7" fill="#fff" stroke="#ff7a1a" stroke-width="3"/>` }
-  $('gO').innerHTML = o; pan(); $('undo').disabled = !past.length; $('redo').disabled = !future.length;
+  $('gO').innerHTML = o; pan(); if (page === 'build') $('help').textContent = draw ? HELPWIRE : HELP; $('undo').disabled = !past.length; $('redo').disabled = !future.length;
 }
 const pan = () => $('root').setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`);
 /* While running, only redraw parts whose look has changed */
@@ -144,7 +146,7 @@ function flowPaint(dt) {
   if (box.dataset.k !== String(sim.ui)) { box.dataset.k = sim.ui; box.innerHTML = S.wires.map(w => { const i = sim.cur.get(w.id) || 0; return Math.abs(i) < 2e-4 ? '' : `<path data-w="${w.id}" d="${roundPath(wirePts(w))}" fill="none" stroke="${w.col === BLACK ? '#fff' : w.col === '#f7c51e' ? '#7a4a00' : '#fff'}" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="1 11"/>` }).join('') }
   for (const e of box.children) { const i = sim.cur.get(e.dataset.w) || 0, sp = calm.matches ? 0 : Math.sign(i) * Math.min(90, 14 + 22 * Math.log10(Math.abs(i) * 1000 + 1)); flowPos[e.dataset.w] = ((flowPos[e.dataset.w] || 0) - sp * dt) % 1200; e.setAttribute('stroke-dashoffset', flowPos[e.dataset.w].toFixed(1)) }
 }
-function tip() { const t = $('tip'), q = hover && pinMap.get(hover); if (!q || page !== 'build') { t.style.display = 'none'; return } let s = nice(q); if (sim.on) { const v = sim.circ.at(hover); if (v !== null && uno()) s += `: ${v.toFixed(2)} V` } t.textContent = s; t.style.display = 'block'; const x = q.x * P * view.k + view.x, y = q.y * P * view.k + view.y, w = t.offsetWidth; t.style.left = Math.max(4, Math.min($('stage').clientWidth - w - 4, x - w / 2)) + 'px'; t.style.top = (y < 44 ? y + 16 : y - 42) + 'px' }
+function tip() { const t = $('tip'), q = hover && spot(hover); if (!q || page !== 'build') { t.style.display = 'none'; return } let s = q.p ? nice(q) : draw ? 'Join these two wires' : 'Loose end. Click to carry on'; if (sim.on && q.p) { const v = sim.circ.at(hover); if (v !== null && uno()) s += `: ${v.toFixed(2)} V` } t.textContent = s; t.style.display = 'block'; const x = q.x * P * view.k + view.x, y = q.y * P * view.k + view.y, w = t.offsetWidth; t.style.left = Math.max(4, Math.min($('stage').clientWidth - w - 4, x - w / 2)) + 'px'; t.style.top = (y < 44 ? y + 16 : y - 42) + 'px' }
 const reading = p => { const l = sim.L[p.id]; if (!sim.on || !l || ['uno', 'bb', 'lcd', 'sonar', 'dht', 'pir', 'servo', 'ic', 'ne555'].includes(p.t)) return ''; const mA = l.rms && (p.t === 'tr') ? l.rms : l.mA; return `${volts(l.V)}, ${Math.abs(mA) >= 100 ? Math.abs(mA).toFixed(0) : Math.abs(mA).toFixed(2)} mA` };
 function inspector() {
   const b = $('ins'), p = part(sel), w = S.wires.find(w => w.id === sel); b.style.display = (p || w) && page === 'build' && !drag ? 'flex' : 'none'; if (!p && !w) return; let h = '';
@@ -155,16 +157,22 @@ function inspector() {
     if (!d.big) h += '<button data-act="rot">Rotate</button>'; h += `<span class="live" id="live">${reading(p)}</span>`
   } b.innerHTML = h + '<button data-act="del">Delete</button>';
 }
-const HELP = 'Click two pins to run a wire. Drag a section of a wire to slide it. Arrow keys nudge a part, R rotates, Delete removes, Esc cancels.';
+const HELP = 'Click two pins to run a wire. Drag a section of a wire to slide it. Arrow keys nudge a part, R rotates, Delete removes, Esc cancels.', HELPWIRE = 'Click a pin to connect, or an empty spot to leave the wire there and carry on later. Esc cancels.';
 function refresh() { indexPins(); check(); if (sim.on) rebuild(); render(); showNotes(); learn(); inspector(); tip(); if (tab === 'measure') measure(); if (page === 'sch') Schematic.show(); if (page === 'pcb') Pcb.show(); if (page === 'd3') View3D.show(); save() }
 
 /* ---------- Editing ---------- */
 const touching = ids => S.wires.filter(w => ids.has(w.a.split(':')[0]) || ids.has(w.b.split(':')[0]));
 function crossing(ids) { const boxes = S.parts.filter(p => ids.has(p.id) && p.t !== 'bb' && p.t !== 'uno').map(bodyOf); return S.wires.filter(w => !w.m && (w.cells || []).some(c => boxes.some(b => inBox(b, (c % GX) / 2, ((c / GX) | 0) / 2)))) }
-function addWire(a, b, re) {
-  if (re) { const k = re.a === a ? 'b' : 'a'; if (re[k] !== b && !S.wires.some(w => w !== re && ((w.a === a && w.b === b) || (w.a === b && w.b === a)))) { const before = pack(); re[k] = b; delete re.m; sel = re.id; reroute([re]); commit(before) } return }
-  if (a === b || S.wires.some(w => (w.a === a && w.b === b) || (w.a === b && w.b === a))) return; const before = pack(), w = { id: 'w' + S.n++, a, b, s: S.sig++ }; S.wires.push(w); reroute([w]); commit(before);
+const joined = (a, b, but) => a === b || S.wires.some(w => w !== but && ((w.a === a && w.b === b) || (w.a === b && w.b === a)));
+/* re: the wire being changed, if any. cells: the path to keep, when it was drawn in more than one go */
+function addWire(a, b, re, cells) {
+  if (joined(a, b, re)) { if (a !== b) toast('Those two pins are already connected.'); return } const k = re && re.a === a ? 'b' : 'a'; if (re && re[k] === b) return; const before = pack(), w = re || { id: 'w' + S.n++, a, b, s: S.sig++ };
+  if (re) { re[k] = b; if (!isLoose(re)) delete re.e; delete re.m; sel = re.id } else S.wires.push(w); if (cells) w.m = simplify(corners(cells)); reroute([w]); commit(before);
 }
+/* Leave the wire being drawn with its end on the mat, to carry on with later */
+function parkWire(d) { const before = pack(), w = d.re || { id: 'w' + S.n++, s: S.sig++ }; if (!d.re) S.wires.push(w); w.a = d.a; w.b = '@' + w.id; w.e = [d.q.x, d.q.y]; w.m = simplify(corners(d.cells)); reroute([w]); commit(before) }
+/* Two loose ends meet: the wires become one */
+function joinWire(d, o) { if (joined(d.a, o.a, d.re)) return toast('Those two pins are already connected.'); const before = pack(), w = d.re || { ...o }, m = simplify(corners([...d.cells, ...[...o.cells].reverse().slice(1)])); S.wires = S.wires.filter(x => x !== o && x !== w); S.wires.push(w); w.a = d.a; w.b = o.a; w.m = m; delete w.e; reroute([w]); commit(before) }
 function remove() { if (!sel) return; const before = pack(), id = sel; S.wires = S.wires.filter(w => w.id !== id && w.a.split(':')[0] !== id && w.b.split(':')[0] !== id); S.parts = S.parts.filter(p => p.id !== id); if (S.pr && Object.values(S.pr).some(k => k && k.startsWith(id + ':'))) S.pr = null; sel = null; hover = null; commit(before) }
 function rotate() { const p = part(sel); if (!p || DEF[p.t].big) return; const before = pack(); p.r = (p.r + 1) % 4; clampPart(p); const ids = new Set([p.id]); reroute([...touching(ids), ...crossing(ids)]); commit(before) }
 function boxOf(p) { const t = bodyOf(p), q = pinsOf(p); return [Math.min(t[0], ...q.map(q => q.x)), Math.min(t[1], ...q.map(q => q.y)), Math.max(t[2], ...q.map(q => q.x)), Math.max(t[3], ...q.map(q => q.y))] }
@@ -176,14 +184,29 @@ const bounds = () => { if (!S.parts.length) return [20, 10, 60, 30]; const b = S
 /* ---------- Pointer input ---------- */
 const cv = $('cv'), at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left - view.x) / view.k / P, (e.clientY - r.top - view.y) / view.k / P] };
 function nearPin(x, y, d, only) { let best = null, m = d; for (const q of pinMap.values()) { if (only && !only(q)) continue; const l = Math.hypot(q.x - x, q.y - y) - (DEF[q.p.t].big ? 0 : .05); if (l < m) { m = l; best = q.key } } return best }
+const nearLoose = (x, y, d, but) => { let best = null, m = d; for (const w of S.wires) if (w !== but && isLoose(w)) { const l = Math.hypot(w.e[0] - x, w.e[1] - y); if (l < m) { m = l; best = w } } return best };
 const onWire = (w, x, y) => (w.cells || []).some(c => Math.hypot((c % GX) / 2 - x, ((c / GX) | 0) / 2 - y) < .36);
 function hit(x, y, touch) {
-  if (draw) return { pin: nearPin(x, y, .75) }; const sw = S.wires.find(w => w.id === sel);
+  const l = nearLoose(x, y, touch ? .9 : .6); if (l && !nearPin(x, y, Math.hypot(l.e[0] - x, l.e[1] - y))) return { plug: l, keep: l.a, loose: true }; const sw = S.wires.find(w => w.id === sel);
   if (sw && sw.cells) { const q = corners(sw.cells), n = q.length - 1; for (const [e, o] of [[q[0], 'b'], [q[n], 'a']]) if (Math.hypot(e[0] / 2 - x, e[1] / 2 - y) < .5) return { plug: sw, keep: sw[o] }; if (onWire(sw, x, y)) return { wire: sw } }
   let k = nearPin(x, y, .42, q => !DEF[q.p.t].big); if (k) return { pin: k }; const rev = [...S.parts].reverse(), p = rev.find(p => !DEF[p.t].big && inBox(bodyOf(p), x, y)); if (p) return { part: p };
   k = nearPin(x, y, touch ? .55 : .4); if (k) return { pin: k }; const w = [...S.wires].reverse().find(w => onWire(w, x, y)); if (w) return { wire: w }; const b = rev.find(p => DEF[p.t].big && inBox(bodyOf(p), x, y)); return b ? { part: b } : {};
 }
-function preview(x, y) { const a = pinMap.get(draw.a); draw.to = nearPin(x, y, .75); if (draw.to === draw.a) draw.to = null; hover = draw.to; const b = draw.to ? pinMap.get(draw.to) : { x: Math.round(Math.max(0, Math.min(WX, x)) * 2) / 2, y: Math.round(Math.max(0, Math.min(WY, y)) * 2) / 2 }; draw.cells = route(a.x, a.y, b.x, b.y) }
+/* draw: a = the pin it starts from, re = the wire being changed, fix = the path already laid, q = where the end is now, to or join = what it would connect to */
+function preview(x, y) {
+  const d = draw, near = nearPin(x, y, .75), n = near && pinMap.get(near), o = d.a[0] === '@' ? null : nearLoose(x, y, n ? Math.min(.75, Math.hypot(n.x - x, n.y - y)) : .75, d.re); d.join = o; d.home = !o && near === d.a; d.to = o || d.home ? null : near; hover = o ? o.b : d.to;
+  const [mx, my] = onMat(x, y), q = d.q = o ? { x: o.e[0], y: o.e[1] } : d.to ? n : { x: mx, y: my }, laid = d.fix && cellsOf(d.fix), back = laid ? laid.lastIndexOf(q.y * 2 * GX + q.x * 2) : -1;
+  if (back > 0) { d.cells = laid.slice(0, back + 1); return } const s = d.fix ? d.fix[d.fix.length - 1].map(v => v / 2) : [spot(d.a).x, spot(d.a).y], c = route(s[0], s[1], q.x, q.y); d.cells = laid ? [...laid, ...c.slice(1)] : c;
+}
+/* The end of the wire was put down here. up: by letting go after a drag, not by a click */
+function putDown(x, y, up) {
+  preview(x, y); const d = draw, { a, re, to, join, q } = d, s = spot(a); if (d.home && up) return;
+  const busy = !to && !join && !d.home && (S.wires.some(w => w !== re && onWire(w, q.x, q.y)) || S.parts.some(p => !DEF[p.t].big && inBox(bodyOf(p), q.x, q.y)));
+  if (busy) { toast('Click a pin to connect, or an empty spot to leave the wire there.'); render(); return }
+  draw = null; hover = null;
+  if (to) addWire(a, to, re, d.fix && d.cells); else if (join) joinWire(d, join); else if (a[0] === '@') toast('One end of a wire has to stay connected.'); else if (!d.home && Math.hypot(q.x - s.x, q.y - s.y) >= 1 && !(re && isLoose(re) && q.x === re.e[0] && q.y === re.e[1])) parkWire(d);
+  render(); inspector(); tip();
+}
 function startDrag(p, x, y, before) { const ids = new Set([p.id]); if (p.t === 'bb') { const b = bodyOf(p); S.parts.forEach(q => { if (!DEF[q.t].big && inBox(b, q.x, q.y)) ids.add(q.id) }) } drag = { ids, x, y, p, start: S.parts.filter(q => ids.has(q.id)).map(q => [q, q.x, q.y]), before, moved: false } }
 /* Slide one straight section of a wire sideways, snapping to the lanes between holes */
 function nearSeg(w, x, y) { const q = corners(w.cells); let best = 0, m = 1e9; for (let i = 0; i < q.length - 1; i++) { const [a, b] = [q[i], q[i + 1]], cx = Math.max(Math.min(a[0], b[0]), Math.min(Math.max(a[0], b[0]), x * 2)), cy = Math.max(Math.min(a[1], b[1]), Math.min(Math.max(a[1], b[1]), y * 2)), d = Math.hypot(cx - x * 2, cy - y * 2); if (d < m) { m = d; best = i } } return { q, i: best, flat: q[best][1] === q[best + 1][1] } }
@@ -201,14 +224,14 @@ function moveDrag(x, y) {
   if (dx === drag.dx && dy === drag.dy) return; drag.dx = dx; drag.dy = dy; if (dx || dy) drag.moved = true; drag.start.forEach(([q, a, b]) => { q.x = a + dx; q.y = b + dy }); reroute(touching(drag.ids), true);
 }
 const pts = new Map(); let pinch = null, slip = null, raf = 0, last = null, downPin = null, pressId = null;
-const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; const [x, y, t] = last; if (draw) preview(x, y); else if (drag) moveDrag(x, y); else { const h = hit(x, y, t), was = hover; hover = h.pin || null; cv.style.cursor = probing ? 'crosshair' : h.plug ? 'grab' : h.pin ? 'crosshair' : h.wire ? (nearSeg(h.wire, x, y).flat ? 'ns-resize' : 'ew-resize') : h.part ? (sim.on && h.part.t === 'btn' ? 'pointer' : 'grab') : 'default'; if (was === hover) return tip() } render(); tip() }) };
+const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; const [x, y, t] = last; if (draw) preview(x, y); else if (drag) moveDrag(x, y); else { const h = hit(x, y, t), was = hover; hover = h.pin || (h.loose ? h.plug.b : null); cv.style.cursor = probing ? 'crosshair' : h.loose ? 'crosshair' : h.plug ? 'grab' : h.pin ? 'crosshair' : h.wire ? (nearSeg(h.wire, x, y).flat ? 'ns-resize' : 'ew-resize') : h.part ? (sim.on && h.part.t === 'btn' ? 'pointer' : 'grab') : 'default'; if (was === hover) return tip() } render(); tip() }) };
 cv.addEventListener('pointerdown', e => {
   if (e.button) return; document.activeElement?.blur?.(); cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; draw = drag = slip = null; return }
   const [x, y] = at(e), touch = e.pointerType === 'touch', h = hit(x, y, touch);
   if (probing) { const k = nearPin(x, y, .75); if (k) { const before = pack(); S.pr = { ...S.pr, [probing]: k }; probing = null; commit(before) } else probing = null; measure(); learn(); return }
-  if (draw) { if (h.pin && h.pin !== draw.a) { const { a, re } = draw; draw = null; addWire(a, h.pin, re) } else if (!h.pin || h.pin === draw.a) { draw = null; hover = null } render(); tip(); return }
-  if (h.plug) { draw = { a: h.keep, cells: [], re: h.plug }; downPin = 1; sel = null; indexPins(); buildCost(); buildOcc(new Set([h.plug])); preview(x, y); inspector(); render(); return } sel = null;
-  if (h.pin) { indexPins(); buildCost(); buildOcc(new Set()); draw = { a: h.pin, cells: [] }; downPin = h.pin }
+  if (draw) return putDown(x, y);
+  if (h.plug) { draw = { a: h.keep, cells: [], re: h.plug, grab: h.loose && corners(h.plug.cells) }; downPin = [x, y]; sel = null; indexPins(); buildCost(); buildOcc(new Set([h.plug])); preview(x, y); inspector(); render(); return } sel = null;
+  if (h.pin) { indexPins(); buildCost(); buildOcc(new Set()); draw = { a: h.pin, cells: [] }; downPin = [x, y] }
   else if (h.wire) { sel = h.wire.id; const twice = tapped.id === sel && e.timeStamp - tapped.t < 400; tapped = { id: sel, t: e.timeStamp }; if (twice) { tapped = {}; autoPath(); return } startSlide(h.wire, x, y, pack()) }
   else if (h.part && sim.on && h.part.t === 'btn') { pressId = h.part.id; pressed.add(pressId); rebuild() } else if (h.part) { sel = h.part.id; startDrag(h.part, x, y, pack()) } else slip = [e.clientX - view.x, e.clientY - view.y]; render(); inspector();
 });
@@ -219,7 +242,7 @@ cv.addEventListener('pointermove', e => {
 });
 cv.addEventListener('pointerup', e => {
   pts.delete(e.pointerId); if (pinch) { if (!pts.size) pinch = null; return } slip = null; if (pressId) { pressed.delete(pressId); pressId = null; rebuild(); render() }
-  if (draw && downPin) { const [x, y] = at(e), k = nearPin(x, y, .75); if (k && k !== draw.a) { const { a, re } = draw; draw = null; addWire(a, k, re) } else if (!k) { draw = null; hover = null; render(); tip() } } downPin = null; if (drag && last && drag.moved) moveDrag(...at(e)); endDrag();
+  if (draw && downPin) { const [x, y] = at(e); if (Math.hypot(x - downPin[0], y - downPin[1]) > .6) putDown(x, y, true); else if (draw.grab) { draw.fix = draw.grab; buildOcc(new Set()); preview(x, y); render() } } downPin = null; if (drag && last && drag.moved) moveDrag(...at(e)); endDrag();
 });
 function endDrag() {
   if (!drag) return; const d = drag; drag = null; if (d.slide) { if (d.moved) { tapped = {}; commit(d.before) } else { render(); inspector() } return }

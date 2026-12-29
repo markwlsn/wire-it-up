@@ -11,6 +11,9 @@ const inBox = (b, x, y) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
 const part = id => S.parts.find(p => p.id === id), kind = t => S.parts.filter(p => p.t === t), uno = () => S.parts.find(p => p.t === 'uno');
 const pinIndex = parts => { const m = new Map(); for (const p of parts) for (const q of pinsOf(p)) m.set(q.key, q); return m };
 const indexPins = () => { pinMap = pinIndex(S.parts) };
+/* A wire can be left with one loose end. That end is always w.b, named '@' + the wire's id, and lies on the mat at w.e */
+const isLoose = w => w.b[0] === '@';
+const spot = k => pinMap.get(k) || (k && k[0] === '@' && (w => w && { key: k, x: w.e[0], y: w.e[1] })(S.wires.find(w => w.b === k))) || undefined;
 
 /* ---------- Connections. Returns find(pinKey): pins with the same answer are joined. ---------- */
 function connect(press, parts = S.parts, wires = S.wires, pins = parts === S.parts ? pinMap : pinIndex(parts)) {
@@ -25,7 +28,7 @@ function connect(press, parts = S.parts, wires = S.wires, pins = parts === S.par
     if (p.t === 'seg') join(k('K1'), k('K2'));
     if (p.t === 'bb') for (const [n] of bbPins) { const m = n.match(/^([a-z]+)(\d+)$/), r = m[1]; if (r.length === 2) join(k(n), k(r + '1')); else join(k(n), k(('abcde'.includes(r) ? 'a' : 'f') + m[2])) }
   }
-  for (const w of wires) join(w.a, w.b);
+  for (const w of wires) isLoose(w) ? up.set(w.b, find(w.a)) : join(w.a, w.b);
   return find;
 }
 
@@ -74,9 +77,9 @@ function route(ax, ay, bx, by) {
 function reroute(list, quick) {
   indexPins(); const set = new Set(list); if (!set.size) return; const fast = quick && set.size > 5;
   if (!fast) { buildCost(); buildOcc(set) }
-  const len = w => { const a = pinMap.get(w.a), b = pinMap.get(w.b); return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) };
+  const len = w => { const a = spot(w.a), b = spot(w.b); return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) };
   [...set].sort((a, b) => !!b.m - !!a.m || len(a) - len(b)).forEach(w => {
-    const a = pinMap.get(w.a), b = pinMap.get(w.b); adapt(w, a, b);
+    const a = spot(w.a), b = spot(w.b); adapt(w, a, b);
     w.cells = w.m ? cellsOf(w.m) : fast ? cellsOf([[a.x * 2, a.y * 2], [a.x * 2, b.y * 2], [b.x * 2, b.y * 2]]) : route(a.x, a.y, b.x, b.y); if (!fast) mark(w)
   });
 }

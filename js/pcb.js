@@ -95,7 +95,7 @@ const Pcb = (() => {
   }
   const NOTE = P => P.unrouted ? `<span class="bad">${P.unrouted} connection${P.unrouted > 1 ? 's' : ''} couldn’t be routed. Move parts apart, or use 2 layers.</span>` : `<span class="ok">All connected.</span> Smallest gap ${P.gap.toFixed(2)} mm. Board ${(P.edge[2] - P.edge[0]).toFixed(0)} × ${(P.edge[3] - P.edge[1]).toFixed(0)} mm.${P.jumpers.length ? ` ${P.jumpers.length} wire jumper${P.jumpers.length > 1 ? 's' : ''} to solder on top.` : ''}`;
   async function make() {
-    const k = JSON.stringify([S.parts.map(p => [p.id, p.t, p.v]), S.wires.map(w => [w.a, w.b]), S.parts.filter(p => p.t !== 'bb').map(p => [p.x, p.y, p.r]), S.pcb]); if (k === key && R) return R; const me = ++job; await new Promise(r => setTimeout(r, 20)); if (me !== job) return null; const P = layout(); if (!P) { key = k; R = null; return null }
+    const k = JSON.stringify([S.parts.map(p => [p.id, p.t, p.v]), S.wires.filter(w => !isLoose(w)).map(w => [w.a, w.b]), S.parts.filter(p => p.t !== 'bb').map(p => [p.x, p.y, p.r]), S.pcb]); if (k === key && R) return R; const me = ++job; await new Promise(r => setTimeout(r, 20)); if (me !== job) return null; const P = layout(); if (!P) { key = k; R = null; return null }
     let t = performance.now(); for (const _ of routeAll(P)) if (performance.now() - t > 40) { await new Promise(r => setTimeout(r)); if (me !== job) return null; t = performance.now() } P.gap = gaps(P); P.whole = P.unrouted ? false : whole(P); key = k; R = P; return P;
   }
 

@@ -167,7 +167,7 @@ class Circuit {
 /* Current in every wire: treats each wire as a tiny equal resistance and balances the flow */
 function wireCurrents(circ) {
   const J = circ.flows(), g = connect(pressed, S.parts, []), out = new Map(), byNet = new Map();
-  for (const w of S.wires) { const n = nets(w.a); (byNet.get(n) || byNet.set(n, []).get(n)).push(w) }
+  for (const w of S.wires) { if (isLoose(w)) continue; const n = nets(w.a); (byNet.get(n) || byNet.set(n, []).get(n)).push(w) }
   const inj = new Map(); for (const [k, i] of J) { const r = g(k); inj.set(r, (inj.get(r) || 0) + i) }
   for (const ws of byNet.values()) {
     const id = new Map(), node = k => { const r = g(k); if (!id.has(r)) id.set(r, id.size); return id.get(r) }, ed = ws.map(w => [node(w.a), node(w.b), w]), n = id.size, A = Array.from({ length: n }, () => new Float64Array(n + 1));

@@ -12,7 +12,7 @@ Open `index.html` in a browser. There is nothing to install or build. The 3D vie
 
 ## What you can do
 
-- **Build.** 27 parts on a breadboard, with wires that find their own neat path. Slide any wire by hand to line it up.
+- **Build.** 27 parts on a breadboard, with wires that find their own neat path. Slide any wire by hand to line it up, or leave its end loose on the mat and carry on later.
 - **Code.** Write Arduino sketches and run them on a simulated Uno, with a serial monitor and plotter. Mistakes are explained in plain words.
 - **Measure.** Multimeter, oscilloscope, and moving dots that show the current.
 - **Understand.** Warnings for shorts, backwards parts, missing resistors, overloaded pins and unpowered modules.
