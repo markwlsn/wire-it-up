@@ -102,3 +102,9 @@ dialog{border:1px solid var(--line);border-radius:9px;background:var(--bar);colo
 }
 @media(max-width:560px){h1 span{display:none}#views{order:5;flex:1 1 100%}#views button{flex:1}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* Experiments */
+#p-learn>.row:first-child{margin-bottom:14px}
+.crumb{font-size:13px;color:var(--mute);margin:0 0 2px}.eq{font:500 14.5px/1.5 var(--mono);background:var(--soft);border-radius:var(--r);padding:8px 11px;margin:10px 0}
+.reads{width:100%;border-collapse:collapse;margin:10px 0;font-size:14px;font-variant-numeric:tabular-nums}.reads th,.reads td{padding:6px 0;border-bottom:1px solid var(--line);text-align:right;font-weight:400;vertical-align:baseline}.reads tr>:first-child{text-align:left;padding-right:8px}.reads thead th{font-size:12.5px;color:var(--mute);padding-top:0}.reads td{white-space:nowrap}.reads td:nth-child(2){font-weight:600}.reads td:last-child{color:var(--mute);padding-left:12px}.reads i{color:var(--ok);font-style:normal;font-weight:700;margin-left:6px}
+.lk{display:inline;padding:0;border:0;background:none;color:var(--acc);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px;min-height:0;cursor:pointer}.try li{margin-bottom:6px}
+.sweep,.curve{touch-action:pan-y;cursor:crosshair}

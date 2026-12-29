@@ -172,7 +172,7 @@ function register() {
   for (const t in MOD) {
     if (DEF[t]) continue;
     const d = DEF[t] = { big: 1, ref: 'U', ...MOD[t], mod: 1 }; if (!d.big) delete d.big; if (d.swap) SWAP[t] = d.swap;
-    d.printed = (p, l) => (d.mark ? d.mark(p, l) : ''); d.draw = (p, l = {}) => pic(d.pic || t) + d.printed(p, l) + (d.sheets || []).map(s => s.svg(p, l)).join('') + (d.live ? d.live(p, l) : '');
+    d.printed = (p, l) => (d.mark ? d.mark(p, l) : ''); d.draw = (p, l = {}) => pic(d.pic || t) + d.printed(p, l) + (d.sheets || []).map(s => s.svg(p, l)).join('') + (d.live ? d.live(p, l) : '') + (l.dead ? tag(p, (d.body[0] + d.body[2]) * P / 2, d.body[1] * P - 8, d.broken || 'Burned out') : '');
   }
 }
 register();

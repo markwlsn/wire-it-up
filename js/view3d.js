@@ -59,9 +59,11 @@ const View3D = (() => {
     servo: (p, g) => { const n = model('servo', g), h = pivot(n.horn, 5.75, 0, 5.2); movers.push({ fn: () => { h.rotation.y = (liveOf(p).ang ?? 90) * Math.PI / 180 } }) },
     motor: (p, g) => { const n = model('motor', g), h = pivot(n.fan, 4, 0, 5); movers.push({ fn: () => { h.rotation.y = -(liveOf(p).spin || 0) } }) }
   };
+  /* Upright parts carry their markings on the front: width, height, left, top and how far forward */
+  const FACE = { to92: [1.7, 1.4, .15, -2.4, .372], reg: [3, 1.1, -.5, -1.75, .506], ccap: [1.6, 1.2, -.3, -2.1, .245], bridge: [4, 2, -.5, -2.6, .426] };
   /* Modules bring their own markings, sheets and moving pieces, from modules.js */
   function module(p, g) {
-    const d = DEF[p.t], n = model(d.pic || p.t, g), b = d.body, on = () => ({ ...liveOf(p), d3: 1 }); if (d.mark && d.big) g.add(flat(print(p, () => d.mark(p, {}), b[2] - b[0], b[3] - b[1], b[0], b[1], 5), (b[0] + b[2]) / 2, 1.014, (b[1] + b[3]) / 2)); else if (d.mark) { const [x, y, w, h, z] = d.printAt || [.4, .75, 6.4, 1.6, 1.512]; g.add(flat(print(p, () => d.mark({ ...p, r: 0 }), w, h, x, y, 6), x + w / 2, z, y + h / 2)) }
+    const d = DEF[p.t], n = model(d.pic || p.t, g), b = d.body, on = () => ({ ...liveOf(p), d3: 1 }), face = FACE[d.pic || p.t]; if (d.mark && d.big) g.add(flat(print(p, () => d.mark(p, {}), b[2] - b[0], b[3] - b[1], b[0], b[1], 5), (b[0] + b[2]) / 2, d.markZ || 1.014, (b[1] + b[3]) / 2)); else if (d.mark && face) { const [w, h, x, y, z] = face; g.add(front(print(p, () => d.mark({ ...p, r: 0 }), w, h, x, y, 8), x + w / 2, -(y + h / 2), z)) } else if (d.mark) { const [x, y, w, h, z] = d.printAt || [.4, .75, 6.4, 1.6, 1.512]; g.add(flat(print(p, () => d.mark({ ...p, r: 0 }), w, h, x, y, 6), x + w / 2, z, y + h / 2)) }
     for (const s of d.sheets || []) { const q = print(p, () => s.svg(p, on()), s.w, s.h, s.x, s.y, s.k || 5, s.glow); if (s.glow || s.live) movers.push({ tex: q.userData.paint }); g.add(flat(q, s.x + s.w / 2, s.z, s.y + s.h / 2)) }
     d.d3?.(p, g, n, { pivot, live: liveOf, move: fn => movers.push({ fn }), shine: (g, x, y, z, size, c) => { const s = shine(g, x, y, z, size); if (c) s.material.color = col(c); return s } });
   }
