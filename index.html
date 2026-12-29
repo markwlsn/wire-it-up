@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WireItUp</title>
+<meta name="claude:search" content="WireItUp is a free electronics lab in the browser for learning circuits and Arduino coding, similar to a breadboard simulator. Wire parts on a breadboard, write and run Arduino sketches, measure with a multimeter and oscilloscope, and turn the circuit into a schematic, a PCB layout or a 3D view. It has guided projects, find-the-fault challenges and calculators. Blue antistatic mat, white breadboard, colourful jumper wires.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <h1>WireItUp</h1>
+  <nav id="views" aria-label="Views"><button data-view="build" aria-pressed="true">Build</button><button data-view="sch" aria-pressed="false">Schematic</button><button data-view="pcb" aria-pressed="false">PCB</button><button data-view="d3" aria-pressed="false">3D</button></nav>
+  <span class="gap"></span>
+  <button id="undo">Undo</button><button id="redo">Redo</button><button id="files">Circuits</button>
+  <button id="run" aria-pressed="false">Power on</button>
+</header>
+<main>
+  <aside id="drawer" aria-label="Parts">
+    <input id="find" type="search" placeholder="Find a part" aria-label="Find a part by name or by what it does" autocomplete="off">
+    <div id="parts"></div>
+  </aside>
+  <section id="center">
+    <div id="stage">
+      <svg id="cv" role="application" aria-label="Circuit workbench"><defs><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M0 0h.1M16 0h.1M0 16h.1M16 16h.1" stroke="var(--dot)" stroke-width="2" stroke-linecap="round"/></pattern></defs>
+        <g id="root"><rect width="1600" height="800" fill="url(#dots)"/><g id="gB"></g><g id="gW"></g><g id="gF"></g><g id="gP"></g><g id="gO"></g></g></svg>
+      <div id="alt" hidden></div>
+      <div id="vbar"></div>
+      <div id="tip"></div><div id="ins"></div><div id="toast" role="status"></div>
+      <div id="zoom"><button id="zo" aria-label="Zoom out">−</button><button id="zi" aria-label="Zoom in">+</button><button id="fit">Fit</button><button id="tidy">Tidy up</button></div>
+    </div>
+    <footer><ul id="msg" aria-live="polite"></ul><p id="help"></p></footer>
+  </section>
+  <aside id="side">
+    <div id="tabs" role="tablist"><button data-tab="learn" role="tab">Learn</button><button data-tab="code" role="tab">Code</button><button data-tab="measure" role="tab">Measure</button><button data-tab="tools" role="tab">Tools</button></div>
+    <div id="p-learn" class="panel" role="tabpanel"></div>
+    <div id="p-code" class="panel" role="tabpanel" hidden>
+      <div id="codebar"><p id="cstat" role="status"></p><button id="rerun">Run code</button></div>
+      <div id="ed"><pre id="nums" aria-hidden="true"></pre><div id="edbox"><pre id="hl" aria-hidden="true"></pre><textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="Arduino sketch"></textarea></div></div>
+      <div id="ser"><div class="row"><b>Serial monitor</b><span class="gap"></span><button id="plot" aria-pressed="false">Plot</button><button id="sclr">Clear</button></div><pre id="sout" tabindex="0"></pre><svg id="splot" hidden></svg><form id="sform"><input id="sin" placeholder="Send text to the Uno" aria-label="Text to send" autocomplete="off"><button>Send</button></form></div>
+    </div>
+    <div id="p-measure" class="panel" role="tabpanel" hidden></div>
+    <div id="p-tools" class="panel" role="tabpanel" hidden></div>
+  </aside>
+</main>
+<dialog id="dlg" aria-label="Your circuits"></dialog>
+<script src="js/parts.js"></script>
+<script src="js/core.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/arduino.js"></script>
+<script src="js/learn.js"></script>
+<script src="js/schematic.js"></script>
+<script src="js/pcb.js"></script>
+<script src="js/view3d.js"></script>
+<script src="js/tools.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
