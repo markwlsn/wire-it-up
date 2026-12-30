@@ -18,7 +18,7 @@ const tag = (p, x, y, s) => { const w = s.length * 4.6 + 10; return `<g transfor
 const names = (t, y) => DEF[t].pins.map(([n, x]) => label(x * P, y, n, 6.3)).join('');
 const flip = (p, x, y) => p.r === 2 ? `transform="rotate(180 ${x} ${y})"` : '';
 const lamp = (x, y, r, glow, b) => b > .02 ? `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#glow-${glow})" opacity="${b.toFixed(2)}"/>` : '';
-const dots = (ch, x, y, dx, dy) => { const c = DOTS[ch.charCodeAt(0) - 32]; if (!c) return ch.charCodeAt(0) === 223 ? dots('*', x, y, dx, dy) : ch === '\u00ff' ? `M${x} ${y}h${dx * 5}v${dy * 7}h${-dx * 5}z` : ''; let d = ''; for (let i = 0; i < 5; i++)for (let j = 0; j < 7; j++)if (c[i] >> j & 1) d += `M${(x + i * dx).toFixed(1)} ${(y + j * dy).toFixed(1)}h${(dx * .86).toFixed(2)}v${(dy * .88).toFixed(2)}h${(-dx * .86).toFixed(2)}z`; return d };
+const dots = (ch, x, y, dx, dy) => { const c = Array.isArray(ch) ? ch : DOTS[ch.charCodeAt(0) - 32]; if (!c) return ch.charCodeAt(0) === 223 ? dots('*', x, y, dx, dy) : ch === '\u00ff' ? `M${x} ${y}h${dx * 5}v${dy * 7}h${-dx * 5}z` : ''; let d = ''; for (let i = 0; i < 5; i++)for (let j = 0; j < 8; j++)if (c[i] >> j & 1) d += `M${(x + i * dx).toFixed(1)} ${(y + j * dy).toFixed(1)}h${(dx * .86).toFixed(2)}v${(dy * .88).toFixed(2)}h${(-dx * .86).toFixed(2)}z`; return d };
 const SEG = (() => { const t = 3.3, h = (x1, x2, y) => `M${x1} ${y}l${t} ${-t}H${x2 - t}l${t} ${t}l${-t} ${t}H${x1 + t}z`, v = (x, y1, y2) => `M${x} ${y1}l${t} ${t}V${y2 - t}l${-t} ${t}l${-t} ${-t}V${y1 + t}z`; return [h(17, 47, 21), v(47.7, 21.8, 47.3), v(47.7, 48.7, 74.2), h(17, 47, 75), v(16.3, 48.7, 74.2), v(16.3, 21.8, 47.3), h(17, 47, 48)] })();
 
 const LOOK = {

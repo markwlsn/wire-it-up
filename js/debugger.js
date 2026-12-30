@@ -4,13 +4,13 @@
 const stops = new Set(); let nowLine = 0, varsWere = new Map(), linesWere = 1;
 const debugOf = () => stops.size ? { stops } : undefined;
 /* Click a line number, or press F9, to make the code stop there */
-function toggleStop(n) { if (!(n > 0) || n > src.value.split('\n').length) return; stops.has(n) ? stops.delete(n) : stops.add(n); paintCode(); if (sim.on && !sim.sk?.dbg) toast('Press Debug or Run code to use the stop.') }
+function toggleStop(n) { if (!(n > 0) || n > src.value.split('\n').length) return; stops.has(n) ? stops.delete(n) : stops.add(n); paintCode(); if (builtOf()) toast('Stops only work with Built in, not with the real compiler.'); else if (sim.on && !sim.sk?.dbg) toast('Press Debug or Run code to use the stop.') }
 /* Stops stay with their lines while the code is edited */
 function shiftStops() { const n = src.value.split('\n').length, d = n - linesWere; linesWere = n; if (!d || !stops.size) return; const at = src.value.slice(0, src.selectionStart).split('\n').length, from = d > 0 ? at - d : at, l = [...stops]; stops.clear(); for (const s of l) if (s <= from) stops.add(s); else if (s + d > from || d > 0) stops.add(s + d) }
 const clearStops = () => { stops.clear(); linesWere = src.value.split('\n').length; nowLine = 0 };
 /* Called when the code stops at a line, goes on, or is switched off */
 function debugPaint(fresh) {
-  const sk = sim.on && sim.sk?.dbg ? sim.sk : null, at = sk?.paused ? sk.at : null; $('dbg').hidden = !sk; $('debug').hidden = !!sk; const line = at && sim.src === S.code ? at.line : 0;
+  const sk = sim.on && sim.sk?.dbg ? sim.sk : null, at = sk?.paused ? sk.at : null; $('dbg').hidden = !sk; $('debug').hidden = !!sk || !!builtOf(); const line = at && sim.src === S.code ? at.line : 0;
   if (line !== nowLine) { nowLine = line; paintCode(); if (line) { const h = parseFloat(getComputedStyle(src).lineHeight), y = (line - 1) * h; if (y < src.scrollTop || y > src.scrollTop + src.clientHeight - 3 * h) src.scrollTop = Math.max(0, y - src.clientHeight / 2) } }
   if (!sk) { varsWere.clear(); return } for (const k of ['in', 'over', 'out']) $('dbg').querySelector(`[data-dbg=${k}]`).disabled = !at; const go = $('dbg').querySelector('[data-dbg=go]'); go.textContent = at ? 'Continue' : 'Pause'; go.classList.toggle('go', !!at);
   if (at) { $('cstat').className = 'ok'; $('cstat').textContent = `Stopped before line ${at.line}. The circuit waits too.` } else if (fresh) { $('cstat').className = 'mute'; $('cstat').textContent = sk.mode === 'go' ? 'Running.' : 'Stopping at the next line…' }

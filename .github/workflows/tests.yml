@@ -1,0 +1,54 @@
+# Runs every test. The helper is tried with the real Arduino tools on Windows, macOS and Linux,
+# and the simulated modules are checked against the real Arduino libraries.
+name: Tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: for t in names engine chips modules labs debug boards own real chip; do echo "== $t"; node test/$t.js | grep -v "^ok" || true; test ${PIPESTATUS[0]} -eq 0; done
+        shell: bash
+  helper:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      WIREITUP_REAL: 1
+      WIREITUP_DIR: ${{ github.workspace }}/tools-here
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: { go-version: stable, cache: false }
+      - run: mkdir tools-here
+      - run: go vet ./... && go test -v ./...
+        shell: bash
+        working-directory: helper
+      - name: Start the helper and compile through it, like the page does
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in Windows) dir="$APPDATA";; macOS) dir="$HOME/Library/Application Support";; *) dir="$HOME/.config";; esac
+          mkdir -p "$dir/WireItUp helper" && cp tools-here/arduino-cli* "$dir/WireItUp helper/"
+          (cd helper && go build -o "../wireitup-helper$(go env GOEXE)" .)
+          "./wireitup-helper$(go env GOEXE)" -quiet > said.txt < /dev/null &
+          ask() { curl -s -H "X-Key: $(cat "$dir/WireItUp helper/key")" -H "Origin: https://wire-it-up.wrio-byte.workers.dev" "http://127.0.0.1:8437$@"; }
+          for i in $(seq 60); do sleep 2; ask /hello | grep '"ready":true' && break; done
+          curl -s -H "X-Key: $(cat "$dir/WireItUp helper/key")" -H "Origin: https://wire-it-up.wrio-byte.workers.dev" -d '{"code":"void setup(){}\nvoid loop(){}\n","board":"nano"}' http://127.0.0.1:8437/compile | cut -c1-200 | tee got.txt
+          cat said.txt; grep -q '"ok":true' got.txt
+      - name: Compile the test sketches with the real libraries
+        if: runner.os == 'Linux'
+        run: |
+          cli="$WIREITUP_DIR/arduino-cli"
+          for l in Servo "LiquidCrystal I2C" U8g2 MFRC522 RF24 SD IRremote OneWire DallasTemperature "DHT sensor library" Encoder Keypad "Adafruit MCP3008" FastLED Adafruit_VL53L0X "Adafruit MPU6050" RTClib; do "$cli" lib install "$l" > /dev/null || echo "::warning::$l can't be installed"; done
+          mkdir hex
+          for f in test/compiled/*.ino; do n=$(basename "$f" .ino); mkdir -p "sketch/$n"; cp "$f" "sketch/$n/"; "$cli" compile --fqbn arduino:avr:uno --warnings none --output-dir "out/$n" "sketch/$n" > "$n.txt" 2>&1 && cp "out/$n/$n.ino.hex" hex/ || { echo "::warning::$n doesn't compile"; tail -5 "$n.txt"; }; done
+          node test/chip.js hex

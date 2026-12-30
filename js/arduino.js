@@ -94,7 +94,7 @@ function tokenize(src, base = 1) {
   while (i < n) {
     if (src[i] === '#' && fresh) {
       let e = src.indexOf('\n', i); while (e > 0 && src[e - 1] === '\\') e = src.indexOf('\n', e + 1); if (e < 0) e = n; const d = src.slice(i, e).replace(/\/\/.*$/, '').trim(); let m;
-      if ((m = d.match(/^#\s*include\s*[<"]([^>"]+)[>"]/))) { if (!(m[1] in LIBS)) bad(`The library ${m[1]} isn’t available in the simulator yet. You can use ${Object.values(LIBS).filter(Boolean).map(l => l.split(' ')[0]).join(', ')} and Wire.`); for (const l of (LIBS[m[1]] || '').split(' ')) if (l) libs.add(l) }
+      if ((m = d.match(/^#\s*include\s*[<"]([^>"]+)[>"]/))) { if (!(m[1] in LIBS)) bad(`The library ${m[1]} isn’t built in. Choose Real compiler above the code to use it.`); for (const l of (LIBS[m[1]] || '').split(' ')) if (l) libs.add(l) }
       else if ((m = d.match(/^#\s*define\s+(\w+)(\(([^)]*)\))?\s*([\s\S]*)$/))) macros[m[1]] = { params: m[2] ? m[3].split(',').map(s => s.trim()) : null, body: tokenize(m[4], line).toks.slice(0, -1) };
       else if (/^#\s*(ifdef|ifndef|if|else|elif|endif|undef|pragma)/.test(d)) { if (/^#\s*if\s+0/.test(d)) skip = out.length + 1; if (/^#\s*endif/.test(d) && skip) { out.length = skip - 1; skip = 0 } } else bad('I don’t understand this line: ' + d);
       line += (src.slice(i, e).match(/\n/g) || []).length; i = e; continue;

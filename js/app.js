@@ -10,16 +10,16 @@ const BLANK = 'void setup() {\n  // runs once at the start\n}\n\nvoid loop() {\n
 
 /* ---------- Saving and history ---------- */
 const pack = () => JSON.stringify({ pr: S.pr, parts: S.parts, wires: S.wires.map(({ id, a, b, s, c, m, e }) => ({ id, a, b, s, c, m, e })), n: S.n, sig: S.sig, sch: S.sch, pcb: S.pcb });
-const full = () => { const own = ownIn(S.parts), more = boards().length > 1 ? { board: uno().id, codes: Object.fromEntries(boards().filter(p => p !== uno()).map(p => [p.id, codeOf(p.id)])) } : {}; return JSON.stringify({ ...JSON.parse(pack()), code: S.code, ...more, notes: S.notes || undefined, own: own.length ? own : undefined }) };
+const full = link => { const own = ownIn(S.parts), more = boards().length > 1 ? { board: uno().id, codes: Object.fromEntries(boards().filter(p => p !== uno()).map(p => [p.id, codeOf(p.id)])) } : {}; return JSON.stringify({ ...JSON.parse(pack()), code: S.code, ...more, notes: S.notes || undefined, own: own.length ? own : undefined, built: builtSave(link) }) };
 /* Each board has its own sketch. The open one is in S.code, the others wait in S.codes */
-const codeOf = id => id === inBoard(null, uno)?.id ? S.code : S.codes?.[id] ?? BLANK, texts = () => ({ code: S.code, codes: S.codes && { ...S.codes }, board: S.board });
+const codeOf = id => id === inBoard(null, uno)?.id ? S.code : S.codes?.[id] ?? BLANK, texts = () => ({ code: S.code, codes: S.codes && { ...S.codes }, board: S.board, built: S.built });
 function useBoard(id) {
   const was = uno()?.id; if (id === was || !part(id)) return; if (sim.on && sim.sk?.paused) return toast('The code is stopped at a line. Press Continue or Power off first.'); S.codes = { ...S.codes, [S.board || was]: S.code }; S.code = S.codes[id] ?? BLANK; S.board = id; showCode(); boardBar(); serialPaint(true); save();
 }
 /* When the open board is gone, another one takes its place. Its sketch is kept, in case Undo brings it back */
 function boardCheck() { const l = boards(); if (!l.length) return; if (!S.board) { S.board = l[0].id; return } if (l.some(p => p.id === S.board)) return; S.codes = { ...S.codes, [S.board]: S.code }; S.board = l[0].id; if (S.board in S.codes) { S.code = S.codes[S.board]; showCode() } }
 /* Which board to show, above the code */
-function boardBar() { const l = boards(), b = $('which1'), u = uno()?.id; b.hidden = l.length < 2; $('sername').textContent = l.length > 1 ? `Serial monitor, ${boardName(u)}` : 'Serial monitor'; if (l.length > 1) b.innerHTML = l.map(p => `<button data-board="${p.id}" aria-pressed="${p.id === u}">${boardName(p.id)}</button>`).join('') }
+function boardBar() { const l = boards(), b = $('which1'), u = uno()?.id; b.hidden = l.length < 2; compilerBar(); $('sername').textContent = l.length > 1 ? `Serial monitor, ${boardName(u)}` : 'Serial monitor'; if (l.length > 1) b.innerHTML = l.map(p => `<button data-board="${p.id}" aria-pressed="${p.id === u}">${boardName(p.id)}</button>`).join('') }
 const save = () => { if (where !== 'edit') return; const t = full(); if (cur) return keepMine(t); store.set('wireitup', t); store.set('wireitup-learn', JSON.stringify(proj)) }; // a circuit that isn't a project yet has one place of its own
 const onMat = (x, y) => [Math.round(Math.max(0, Math.min(WX, x)) * 2) / 2, Math.round(Math.max(0, Math.min(WY, y)) * 2) / 2];
 function clean(o) { // accept circuits from older versions and drop anything unknown
@@ -30,7 +30,7 @@ function commit(before) { past.push({ s: before }); if (past.length > 120) past.
 function open(o, keepCode) { const { notes, ...t } = { ...texts(), notes: S.notes }; S = clean(o); if (keepCode) Object.assign(S, t); else if (S.code === undefined) S.code = BLANK; if (S.notes === undefined) S.notes = notes || ''; if ($('note').value !== S.notes) $('note').value = S.notes; sel = hover = draw = null; grp.clear(); tapped = {}; sim.burnt.clear(); pressed.clear(); reroute(S.wires); if (!keepCode) showCode(); refresh() }
 /* Replace the whole circuit and sketch, in a way Undo can reverse */
 function swapIn(o, code) { const h = { s: pack(), ...texts(), notes: S.notes }; stop(); $('toast').style.display = 'none'; if (code !== undefined) o.code = code; open(o); if (wipe) past = []; else past.push(h); wipe = false; future = []; render(); if (page !== 'build') go('build'); fit(true) }
-const step = (a, b) => { if (!a.length || drag) return; const f = shot(); f.pop = true; const h = a.pop(); b.push(h.code === undefined ? { s: pack() } : { s: pack(), ...texts(), notes: S.notes }); const o = JSON.parse(h.s); if (h.code !== undefined) Object.assign(o, { code: h.code, codes: h.codes, board: h.board }); if (h.notes !== undefined) o.notes = h.notes; open(o, h.code === undefined); settle(f, 260) };
+const step = (a, b) => { if (!a.length || drag) return; const f = shot(); f.pop = true; const h = a.pop(); b.push(h.code === undefined ? { s: pack() } : { s: pack(), ...texts(), notes: S.notes }); const o = JSON.parse(h.s); if (h.code !== undefined) Object.assign(o, { code: h.code, codes: h.codes, board: h.board, built: h.built }); if (h.notes !== undefined) o.notes = h.notes; open(o, h.code === undefined); settle(f, 260) };
 
 /* ---------- Running ---------- */
 /* rigs: one per board that runs code, as { id, bd: its pins, sk: its sketch, err }. bd and sk are those of the open board */
@@ -48,8 +48,9 @@ function rebuild() {
   sim.rec = new Recorder(sim.circ); const key = S.pr?.r + '|' + S.pr?.k + '|' + S.pr?.r2; if (r && r.key === key) { sim.rec.T = r.T; sim.rec.Y = r.Y; sim.rec.Z = r.Z } sim.rec.key = key; if (r?.dig && r.lamp === sim.rec.lamp) sim.rec.dig = r.dig; sim.circ.pr = sim.rec;
 }
 function start(dbg = debugOf()) {
+  if (waitForChip(dbg)) return;
   stop(); sim.err = null; sim.src = S.code; const open1 = uno()?.id, memory = new Map(); let bad = null;
-  sim.rigs = (boards().length ? boards() : [{ id: null }]).map(({ id }) => { const r = { id, bd: new Board(id), sk: null, err: null }; r.bd.memory = memory; if (!id) { r.bd.M = { us: 0, line: 0 }; return r } try { r.sk = r.bd.M = inBoard(id, () => new Sketch(codeOf(id) || BLANK, r.bd, id === open1 ? dbg : undefined)) } catch (e) { if (!(e instanceof SketchError)) throw e; bad = bad || { id, e } } return r });
+  sim.rigs = (boards().length ? boards() : [{ id: null }]).map(({ id }) => { const r = { id, bd: new Board(id), sk: null, err: null }; r.bd.memory = memory; if (!id) { r.bd.M = { us: 0, line: 0 }; return r } try { r.sk = r.bd.M = inBoard(id, () => builtOf(id) ? new Chip(openBin(builtOf(id)), r.bd) : new Sketch(codeOf(id) || BLANK, r.bd, id === open1 ? dbg : undefined)) } catch (e) { if (!(e instanceof SketchError)) throw e; bad = bad || { id, e } } return r });
   if (bad) { sim.rigs = []; useBoard(bad.id); showError(bad.e); setTab('code'); toast(boards().length > 1 ? `Fix the code of the ${boardName(bad.id)} first, then power on.` : 'Fix the code first, then power on.'); return } for (const r of sim.rigs) r.bd.mates = sim.rigs.filter(q => q !== r).map(q => q.bd);
   sim.on = true; sim.circ = sim.rec = null; sim.hot = {}; sim.rate = 1; sim.slow = 0; rebuild(); sim.last = performance.now(); sim.ang = {}; sim.t = 0; sim.sout = ''; $('run').textContent = 'Power off'; $('run').setAttribute('aria-pressed', 'true'); audio(true); refresh(); debugPaint(true); const me = sim.gen = (sim.gen || 0) + 1, loop = now => { if (sim.on && sim.gen === me) { frame(now); requestAnimationFrame(loop) } }; requestAnimationFrame(loop);
 }
@@ -85,7 +86,7 @@ function liveOf(p) {
   if (!sim.on) return p.t === 'servo' ? { ang: sim.ang[p.id] ?? 90 } : {}; const l = { ...(sim.L[p.id] || {}), dead: sim.burnt.has(p.id), down: pressed.has(p.id), on: true };
   if (DEF[p.t].brain) { const q = (sim.rigs.find(r => r.id === p.id) || sim.rig).bd.p[13]; l.led = q.mode === 1 && (q.per ? q.duty > 0 : q.hi) }
   if (p.t === 'servo') l.ang = sim.ang[p.id] ?? 90; if (p.t === 'motor') l.spin = sim.spin[p.id] || 0;
-  if (p.t === 'lcd') { l.on = sim.circ.powered(p); const f = sim.circ.f, { id, sk } = bossOf(p); if (l.on && sk && f(p.id + ':SDA') === f(id + ':A4') && f(p.id + ':SCL') === f(id + ':A5')) l.lcd = sk.lcds.find(o => o.addr === 39 && o.ready) }
+  if (p.t === 'lcd') { l.on = sim.circ.powered(p); const f = sim.circ.f, { id, sk, bd } = bossOf(p); if (l.on && sk && f(p.id + ':SDA') === f(id + ':A4') && f(p.id + ':SCL') === f(id + ':A5')) l.lcd = sk.lcds.find(o => o.addr === 39 && o.ready) || seenOn(bd, p) }
   const d = DEF[p.t]; if (d.mod) { if (d.pwr) { l.on = sim.circ.powered(p); if (d.hot) l.hot = l.on && d.hot(p) } if (d.state) { const r = bossOf(p); Object.assign(l, inBoard(r.id, () => d.state(p, { c: sim.circ, sk: r.sk, bd: r.bd }))) } }
   return l;
 }
@@ -116,7 +117,7 @@ function check() {
       if (f(key('+')) === f(key('−'))) bad('Both LED legs are in the same connected row, so no current goes through it.', p.id); else if (loose.length === 2) hint('This LED isn’t connected yet.', p.id); else if (loose.length) hint(`The LED’s ${loose[0]} leg isn’t connected yet.`, p.id);
       else if (!short) {
         const mA = best(p.id), rev = Math.max(...A.map(a => { const c = a.c, x = c.at(key('+')), y = c.at(key('−')); return y - x })); if (mA > 25) { bad(`This LED has too little resistance: about ${Math.round(mA)} mA. Add a 220 Ω resistor.`, p.id); hot = true } else if (mA < .5 && rev > 1.5 && !slow) bad('This LED is backwards. Its + leg should face the 5 V side.', p.id);
-        else if (mA < .5 && !slow) { const at1 = all1.map(q => [q, reach(A[0].c, key('+'), q.id).concat(reach(A[0].c, key('−'), q.id)).find(i => !outsOf(q).has(i))]).find(q => q[1] !== undefined), pin = at1?.[1]; hint(pin !== undefined && pin !== false ? `This LED is wired to pin ${pin < 14 ? 'D' + pin : 'A' + (pin - 14)}${many ? ' of the ' + boardName(at1[0].id) : ''}, but your code never turns that pin on.` : 'No current reaches this LED yet. Its path has to run from + all the way back to −.', p.id) }
+        else if (mA < .5 && !slow && !all1.some(q => infos.get(q.id).blind)) { const at1 = all1.map(q => [q, reach(A[0].c, key('+'), q.id).concat(reach(A[0].c, key('−'), q.id)).find(i => !outsOf(q).has(i))]).find(q => q[1] !== undefined), pin = at1?.[1]; hint(pin !== undefined && pin !== false ? `This LED is wired to pin ${pin < 14 ? 'D' + pin : 'A' + (pin - 14)}${many ? ' of the ' + boardName(at1[0].id) : ''}, but your code never turns that pin on.` : 'No current reaches this LED yet. Its path has to run from + all the way back to −.', p.id) }
       }
     } else if (d.pwr) {
       const [v, gn, min] = d.pwr; if (loose.length === d.pins.length) { hint(`${nm}: not connected yet.`, p.id); continue } const sig = d.one ? d.one.every(n => loose.includes(n)) ? [d.one.join(' or ')] : [] : loose.filter(n => n !== v && n !== gn && !d.opt?.includes(n) && !(d.sets || []).some(g => g.includes(n) && g.every(q => loose.includes(q))));
@@ -289,8 +290,8 @@ function paintCode() {
 }
 const syncCode = () => { $('hl').scrollTop = $('nums').scrollTop = src.scrollTop; $('hl').scrollLeft = src.scrollLeft };
 function showError(e, run) { errLine = e.line; $('cstat').className = 'bad'; $('cstat').textContent = `Line ${e.line}: ${e.message}${run ? ' The sketch has stopped.' : ''}`; paintCode(); const y = (e.line - 1) * 20; if (y < src.scrollTop || y > src.scrollTop + src.clientHeight - 40) src.scrollTop = Math.max(0, y - 60) }
-const seenInfo = new Map(), infoOf = id => { const t = codeOf(id) || BLANK, key = part(id).t + t; let q = seenInfo.get(key); if (!q) { if (seenInfo.size > 20) seenInfo.clear(); seenInfo.set(key, q = inBoard(id, () => inspectSketch(t))) } return q };
-function testCode() { codeInfo = inspectSketch(S.code || BLANK); if (codeInfo.error) showError(codeInfo.error); else { errLine = 0; $('cstat').className = uno() ? 'ok' : 'mute'; $('cstat').textContent = uno() ? sim.on && sim.sk && sim.src !== S.code ? 'Changed. Press Run code to use it.' : 'No mistakes found in the code.' : 'Add an Uno board to run code.'; paintCode() } }
+const seenInfo = new Map(), infoOf = id => { if (builtOf(id)) return chipInfo(id); const t = codeOf(id) || BLANK, key = part(id).t + t; let q = seenInfo.get(key); if (!q) { if (seenInfo.size > 20) seenInfo.clear(); seenInfo.set(key, q = inBoard(id, () => inspectSketch(t))) } return q };
+function testCode() { if (builtOf()) return builtTest(); codeInfo = inspectSketch(S.code || BLANK); if (codeInfo.error) showError(codeInfo.error); else { errLine = 0; $('cstat').className = uno() ? 'ok' : 'mute'; $('cstat').textContent = uno() ? sim.on && sim.sk && sim.src !== S.code ? 'Changed. Press Run code to use it.' : 'No mistakes found in the code.' : 'Add an Uno board to run code.'; paintCode() } }
 function showCode() { src.value = S.code; clearStops(); errLine = 0; testCode(); src.scrollTop = 0; syncCode() }
 src.addEventListener('input', () => { S.code = src.value; errLine = 0; shiftStops(); paintCode(); clearTimeout(codeT); codeT = setTimeout(() => { testCode(); check(); showNotes(); learn(); save() }, 500) });
 src.addEventListener('scroll', syncCode);
@@ -457,7 +458,7 @@ $('dlg').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   switch (b.dataset.act) {
     case 'sdsave': saveFile(b.dataset.n.toLowerCase(), cardOf(b.dataset.p)[b.dataset.n], 'text/plain'); break; case 'close': $('dlg').close(); break; case 'file': saveFile(fileName($('pname').value), JSON.stringify({ name: $('pname').value, ...JSON.parse(full()) }), 'application/json'); break; case 'picture': saveBench(); break; case 'pick': $('pick').click(); break;
-    case 'copy': navigator.clipboard.writeText(full()).then(() => toast('Copied.'), () => toast('Copying was blocked.')); break; case 'link': { const u = location.href.split('#')[0] + '#c=' + await pressText(full()); navigator.clipboard.writeText(u).then(() => toast('Link copied.'), () => toast('Copying was blocked.')); break } case 'paste': takeIn($('paste').value)
+    case 'copy': navigator.clipboard.writeText(full()).then(() => toast('Copied.'), () => toast('Copying was blocked.')); break; case 'link': { const u = location.href.split('#')[0] + '#c=' + await pressText(full(true)); navigator.clipboard.writeText(u).then(() => toast('Link copied.'), () => toast('Copying was blocked.')); break } case 'paste': takeIn($('paste').value)
   }
 });
 $('dlg').addEventListener('change', e => { const f = e.target.id === 'pick' && e.target.files[0]; if (f) f.text().then(t => takeIn(t, /backup/i.test(f.name) ? '' : f.name.replace(/\.\w+$/, ''))) });

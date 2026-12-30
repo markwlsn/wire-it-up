@@ -71,6 +71,7 @@ const nav = (h, quiet) => { if (location.hash === h) return quiet ? 0 : visit();
 const PAGES = [['home', 'Home', 'M3 9.5L10 3l7 6.5M5 8v8.5h10V8'], ['projects', 'My projects', 'M2.5 5.5h5l1.5 2h8.5v9h-15z'], ['learn', 'Learn', 'M2 7.5L10 4l8 3.5L10 11zM5 9v4.5c3 2 7 2 10 0V9'], ['experiments', 'Experiments', 'M8 3h4M8.7 3v5L4 16.5h12L11.3 8V3M6 13h8'], ['challenges', 'Challenges', 'M10 3a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM14 13l3.5 4M10 6v3.4M10 11.2v.2'], ['tools', 'Tools', 'M5 2.5h10v15H5zM7.5 5.5h5v2.5h-5zM7.7 11h.1M10 11h.1M12.3 11h.1M7.7 14h.1M10 14h.1M12.3 14h.1']];
 function visit() {
   const [, a = '', b = ''] = decodeURIComponent(location.hash).match(/^#\/(\w*)\/?(.*)$/) || []; $('dlg').open && $('dlg').close();
+  if (a === 'helper') { connectHelper(b); return nav('#/home', 2), visit() }
   if (a === 'p') { toEditor(); if (cur !== b && !openMine(b)) return nav('#/projects', 2), visit(); nameBar(); return }
   if (LESSON[a]) { const k = { do: 'project', lab: 'lab', fix: 'fault' }[a]; if (!LESSON[a](b)) return nav('#/home', 2), visit(); toEditor(); if (cur || proj?.kind !== k || proj.id !== b) ({ do: openProject, lab: openLab, fix: openFault })[a](b); nameBar(); return }
   if (a === 'edit') { toEditor(); if (cur && !openLoose()) return nav('#/p/' + cur, 2), nameBar(); nameBar(); save(); return }
