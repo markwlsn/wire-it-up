@@ -1,7 +1,7 @@
 /* WireItUp — Arduino libraries for the modules. They act on the module directly instead of sending its real signals,
    so only the pins and the wiring have to be right. Methods get (M, object, ...arguments), as in arduino.js. */
 'use strict';
-Object.assign(LIBS, { 'Keypad.h': 'Keypad', 'Adafruit_GFX.h': 0, 'Adafruit_SSD1306.h': 'Adafruit_SSD1306', 'TM1637Display.h': 'TM1637Display', 'LedControl.h': 'LedControl', 'Adafruit_NeoPixel.h': 'Adafruit_NeoPixel', 'Stepper.h': 'Stepper', 'RTClib.h': 'RTC_DS3231 RTC_DS1307 DateTime' });
+Object.assign(LIBS, { 'Keypad.h': 'Keypad', 'Adafruit_GFX.h': 0, 'Adafruit_SSD1306.h': 'Adafruit_SSD1306', 'TM1637Display.h': 'TM1637Display', 'LedControl.h': 'LedControl', 'Adafruit_NeoPixel.h': 'Adafruit_NeoPixel', 'Stepper.h': 'Stepper', 'ESP32Servo.h': 'Servo', 'Arduino_LED_Matrix.h': 'ArduinoLEDMatrix', 'RTClib.h': 'RTC_DS3231 RTC_DS1307 DateTime' });
 Object.assign(CONST, { NO_KEY: 0, SSD1306_WHITE: 1, SSD1306_BLACK: 0, SSD1306_INVERSE: 2, WHITE: 1, BLACK: 0, INVERSE: 2, SSD1306_SWITCHCAPVCC: 2, SSD1306_EXTERNALVCC: 1, NEO_GRB: 82, NEO_RGB: 6, NEO_BRG: 88, NEO_GRBW: 210, NEO_KHZ800: 0, NEO_KHZ400: 256, SEG_A: 1, SEG_B: 2, SEG_C: 4, SEG_D: 8, SEG_E: 16, SEG_F: 32, SEG_G: 64, SEG_DP: 128 });
 const made = (M, o) => { M.devs.push(o); return o }, V0 = (f, ...a) => n2('void', f, ...a), arr = p => p && p.o ? p.o.slice(p.k) : p || [], atLeast = (min, d) => ({ ...d, min }), few = n => Array(n).fill('any');
 BUILTIN.makeKeymap = n2('any', (M, k) => k, 'any');
@@ -55,10 +55,26 @@ LIB.LedControl = {
 };
 const hsv = (h, s, v) => { h = ((h % 65536) + 65536) % 65536 / 65536 * 6; const f = n => { const k = (n + h) % 6; return Math.round(v * (1 - s / 255 * Math.max(0, Math.min(k, 4 - k, 1)))) }; return (f(5) << 16 | f(3) << 8 | f(1)) >>> 0 }, rgb = a => a.length > 1 ? [a[0] & 255, a[1] & 255, a[2] & 255] : [a[0] >>> 16 & 255, a[0] >>> 8 & 255, a[0] & 255];
 LIB.Adafruit_NeoPixel = {
-  need: 2, say: n => `Tell ${n} how many LEDs it has and its pin: Adafruit_NeoPixel ${n}(8, 6, NEO_GRB + NEO_KHZ800);`, args: ['u16', 'i16', 'any'], make: (M, n, pin) => { M.hw.own(pin); return made(M, { kind: 'neo', n, pin, px: Array.from({ length: Math.min(n, 600) }, () => [0, 0, 0]), b: 255, shown: null }) }, m: {
+  need: 2, say: n => `Tell ${n} how many LEDs it has and its pin: Adafruit_NeoPixel ${n}(8, 6, NEO_GRB + NEO_KHZ800);`, args: ['u16', 'i16', 'any'], make: (M, n, pin) => { M.hw.own(pin); return made(M, { kind: 'neo', n, pin, px: Array.from({ length: Math.min(n, 600) }, () => [0, 0, 0]), b: 256, shown: null }) }, m: {
     begin: V0(() => 0), show: V0((M, o) => { M.us += o.n * 30 + 50; if (M.hw.p[o.pin]) M.hw.outs.add(o.pin); o.shown = o.px.map(c => c.map(v => v * o.b >> 8)) }), clear: V0((M, o) => { o.px.forEach(c => c.fill(0)) }), setBrightness: V0((M, o, b) => { o.b = b + 1 }, 'u8'), getBrightness: n2('u8', (M, o) => o.b - 1), numPixels: n2('u16', (M, o) => o.n), updateLength: V0(() => 0, 'u16'),
     setPixelColor: { t: 'void', any: 1, f: (M, o, i, ...c) => { if (o.px[i]) o.px[i] = rgb(c) } }, fill: { t: 'void', any: 1, f: (M, o, c = 0, a = 0, n = 0) => { for (let i = a; i < (n ? a + n : o.n); i++) if (o.px[i]) o.px[i] = rgb([c]) } }, getPixelColor: n2('u32', (M, o, i) => { const c = o.px[i] || [0, 0, 0]; return c[0] << 16 | c[1] << 8 | c[2] }, 'u16'),
     Color: atLeast(3, n2('u32', (M, o, r, g, b) => r << 16 | g << 8 | b, 'u8', 'u8', 'u8', 'u8')), ColorHSV: atLeast(1, n2('u32', (M, o, h, s = 255, v = 255) => hsv(h, s, v), 'i32', 'u8', 'u8')), gamma32: n2('u32', (M, o, c) => rgb([c]).reduce((s, v) => s * 256 + Math.round(255 * Math.pow(v / 255, 2.6)), 0), 'u32'), gamma8: n2('u8', (M, o, v) => Math.round(255 * Math.pow(v / 255, 2.6)), 'u8')
+  }
+};
+
+/* ---------- The grid of lights on an Uno R4 WiFi. A frame is three 32-bit numbers, and the first light is the highest bit ---------- */
+const GRIDW = 12, GRIDN = 96, frameOf = b => { const a = arr(b).flat(3); return Array.from({ length: GRIDN }, (_, i) => a[i >> 5] >>> (31 - i % 32) & 1) };
+/* What it shows now. An animation goes on by itself, so its frame depends on the time */
+const gridNow = M => {
+  const o = M.devs.find(o => o.kind === 'grid'); if (!o || !o.ready) return null; const p = o.run; if (p) { while (p.gap && M.us - p.t > p.gap) { p.t += p.gap; stepGrid(o) } }
+  return range(GRIDN / GRIDW).map(j => o.px.slice(j * GRIDW, (j + 1) * GRIDW));
+};
+const stepGrid = o => { const f = o.frames[o.at]; if (!f) return; o.px = frameOf(f); const p = o.run; if (p) p.gap = (f[3] || 0) * 1000; o.at = (o.at + 1) % o.frames.length; if (!o.at) { o.done = 1; if (p && !p.loop) p.gap = 0 } };
+LIB.ArduinoLEDMatrix = {
+  make: M => made(M, { kind: 'grid', px: Array(GRIDN).fill(0), frames: [], at: 0 }), m: {
+    begin: n2('bool', (M, o) => { o.ready = true; return 1 }), loadFrame: V0((M, o, b) => { M.us += 20; o.run = null; o.px = frameOf(b) }, 'any'), renderBitmap: V0((M, o, b) => { M.us += 40; o.run = null; const a = arr(b).flat(3); o.px = o.px.map((_, i) => a[i] ? 1 : 0) }, 'any', 'u8', 'u8'), loadPixels: V0((M, o, b) => { M.us += 40; o.run = null; const a = arr(b).flat(3); o.px = o.px.map((_, i) => a[i] ? 1 : 0) }, 'any', 'u16'),
+    clear: V0((M, o) => { o.run = null; o.px.fill(0) }), on: V0((M, o, i) => { if (i < GRIDN) o.px[i] = 1 }, 'u16'), off: V0((M, o, i) => { if (i < GRIDN) o.px[i] = 0 }, 'u16'), loadSequence: V0((M, o, b) => { o.frames = arr(b); o.at = 0 }, 'any'), renderFrame: V0((M, o, n) => { o.run = null; o.at = o.frames.length ? n % o.frames.length : 0; stepGrid(o) }, 'u8'), next: V0((M, o) => stepGrid(o)), autoscroll: V0((M, o, ms) => { o.run = { t: M.us, gap: ms * 1000, loop: 1 } }, 'u32'),
+    play: atLeast(0, V0((M, o, loop = 0) => { o.done = 0; o.run = { t: M.us, gap: 0, loop }; stepGrid(o) }, 'bool')), sequenceDone: n2('bool', (M, o) => { gridNow(M); const d = o.done; o.done = 0; return d ? 1 : 0 })
   }
 };
 
@@ -111,7 +127,7 @@ LIB.DallasTemperature = {
 };
 
 /* ---------- Motion and air pressure ---------- */
-const jitter = k => (Math.random() - .5) * k, motion = M => { const p = M.hw.wired('mpu', { SDA: 18, SCL: 19 }); if (!p) return null; const r = p.c.x * Math.PI / 180, q = p.c.y * Math.PI / 180, s = p.c.shake ? 14 : .04, g = 9.81; return { a: [-g * Math.sin(q) + jitter(s), g * Math.sin(r) * Math.cos(q) + jitter(s), g * Math.cos(r) * Math.cos(q) + jitter(s)], g: [0, 0, 0].map(() => jitter(p.c.shake ? 5 : .02)), t: 31 + jitter(.1) } };
+const jitter = k => (Math.random() - .5) * k, motion = M => { const p = M.hw.wired('mpu', M.hw.bus); if (!p) return null; const r = p.c.x * Math.PI / 180, q = p.c.y * Math.PI / 180, s = p.c.shake ? 14 : .04, g = 9.81; return { a: [-g * Math.sin(q) + jitter(s), g * Math.sin(r) * Math.cos(q) + jitter(s), g * Math.cos(r) * Math.cos(q) + jitter(s)], g: [0, 0, 0].map(() => jitter(p.c.shake ? 5 : .02)), t: 31 + jitter(.1) } };
 LIB.Adafruit_MPU6050 = {
   need: 0, make: () => ({}), m: {
     begin: atLeast(0, n2('bool', M => M.hw.i2c('mpu') ? 1 : 0, 'any', 'any', 'any')), getEvent: n2('bool', (M, o, a, g, t) => { M.us += 600; const v = motion(M); if (!v) return 0; const set = (p, k, q) => { const e = deref(p); if (e) [e[k].x, e[k].y, e[k].z] = q }; set(a, 'acceleration', v.a); set(g, 'gyro', v.g); const e = deref(t); if (e) e.temperature = v.t; return 1 }, 'any', 'any', 'any'),
@@ -120,7 +136,7 @@ LIB.Adafruit_MPU6050 = {
 };
 const raw16 = v => Math.max(-32768, Math.min(32767, Math.round(v))), rawMotion = M => { M.us += 600; const v = motion(M) || { a: [0, 0, 0], g: [0, 0, 0], t: 0 }; return [...v.a.map(x => raw16(x / 9.81 * 16384)), ...v.g.map(x => raw16(x * 57.3 * 131))] };
 LIB.MPU6050 = { need: 0, make: () => ({}), m: { initialize: noop(), testConnection: n2('bool', M => M.hw.i2c('mpu') ? 1 : 0), getMotion6: V0((M, o, ...p) => rawMotion(M).forEach((v, i) => put(p[i], v)), ...few(6)), getAcceleration: V0((M, o, ...p) => rawMotion(M).slice(0, 3).forEach((v, i) => put(p[i], v)), ...few(3)), getRotation: V0((M, o, ...p) => rawMotion(M).slice(3).forEach((v, i) => put(p[i], v)), ...few(3)), ...Object.fromEntries(['getAccelerationX', 'getAccelerationY', 'getAccelerationZ', 'getRotationX', 'getRotationY', 'getRotationZ'].map((n, i) => [n, n2('i16', M => rawMotion(M)[i])])) } };
-const air = M => M.hw.wired('bmp', { SDA: 18, SCL: 19 });
+const air = M => M.hw.wired('bmp', M.hw.bus);
 LIB.Adafruit_BMP280 = {
   need: 0, args: few(4), make: () => ({}), m: {
     begin: atLeast(0, n2('bool', (M, o, a = 0x77) => M.hw.i2c('bmp') && a === 0x76 ? 1 : 0, 'i16', 'any')), readTemperature: n2('f', M => { M.us += 500; const p = air(M); return p ? p.c.temp + jitter(.04) : NaN }), readPressure: n2('f', M => { M.us += 500; const p = air(M); return p ? p.c.hpa * 100 + jitter(5) : NaN }), readAltitude: optional(n2('f', (M, o, s = 1013.25) => { M.us += 500; const p = air(M); return p ? 44330 * (1 - Math.pow((p.c.hpa + jitter(.03)) / s, .1903)) : NaN }, 'f')), setSampling: atLeast(0, noop(...few(5)))
@@ -137,10 +153,10 @@ LIB.HX711 = {
 };
 
 /* ---------- RFID ---------- */
-const KINDS = { 0x08: 'MIFARE 1KB', 0x00: 'MIFARE Ultralight or Ultralight C' }, nearCard = (M, o) => { const p = M.hw.wired('rfid', { SDA: o.ss, SCK: 13, MOSI: 11, MISO: 12, RST: o.rst }); return p ? p.c.card : 0 };
+const KINDS = { 0x08: 'MIFARE 1KB', 0x00: 'MIFARE Ultralight or Ultralight C' }, nearCard = (M, o) => { const p = M.hw.wired('rfid', { SDA: o.ss, ...M.hw.fastBus, RST: o.rst }); return p ? p.c.card : 0 };
 LIB.MFRC522 = {
   need: 2, say: n => `Tell ${n} its SDA and RST pins: MFRC522 ${n}(10, 9);`, args: ['u8', 'u8'], make: (M, ss, rst) => { for (const p of [ss, rst]) M.hw.own(p); return { ss, rst, on: false, asleep: 0, uid: { size: 0, uidByte: Array(10).fill(0), sak: 0 } } }, fields: { uid: fld('uid', { st: 'MFRC522::Uid' }) }, m: {
-    PCD_Init: atLeast(0, V0((M, o) => { o.on = true }, 'any', 'any')), PCD_DumpVersionToSerial: V0((M, o) => M.serial(M.hw.wired('rfid', { SDA: o.ss, SCK: 13, MOSI: 11, MISO: 12 }) ? 'Firmware Version: 0x92 = v2.0\n' : 'Firmware Version: 0x0 = (unknown)\nWARNING: Communication failure, is the MFRC522 properly connected?\n')), PCD_StopCrypto1: noop(), PCD_SetAntennaGain: noop('u8'), PCD_PerformSelfTest: n2('bool', () => 1),
+    PCD_Init: atLeast(0, V0((M, o) => { o.on = true }, 'any', 'any')), PCD_DumpVersionToSerial: V0((M, o) => M.serial(M.hw.wired('rfid', { SDA: o.ss, ...M.hw.fastBus }) ? 'Firmware Version: 0x92 = v2.0\n' : 'Firmware Version: 0x0 = (unknown)\nWARNING: Communication failure, is the MFRC522 properly connected?\n')), PCD_StopCrypto1: noop(), PCD_SetAntennaGain: noop('u8'), PCD_PerformSelfTest: n2('bool', () => 1),
     PICC_IsNewCardPresent: n2('bool', (M, o) => { M.us += 2500; const c = o.on ? nearCard(M, o) : 0; if (!c) { o.asleep = 0; return 0 } return c === o.asleep ? 0 : 1 }), PICC_ReadCardSerial: n2('bool', (M, o) => { const c = nearCard(M, o); if (!c) return 0; CARDID[c].forEach((b, i) => { o.uid.uidByte[i] = b }); o.uid.size = 4; o.uid.sak = 8; return 1 }), PICC_HaltA: n2('u8', (M, o) => { o.asleep = nearCard(M, o); return 0 }),
     PICC_GetType: n2('u8', (M, o, s) => s, 'u8'), PICC_GetTypeName: n2('str', (M, o, s) => KINDS[s] || 'Unknown type', 'u8'), PICC_DumpToSerial: V0((M, o) => { M.serial('Card UID: ' + o.uid.uidByte.slice(0, 4).map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ') + '\nPICC type: MIFARE 1KB\n'); o.asleep = nearCard(M, o) }, 'any')
   }
@@ -167,6 +183,9 @@ LIB.SoftwareSerial = {
   }
 };
 
+/* Serial1 and its friends: serial ports with pins of their own */
+for (let i = 0; i < 5; i++) LIB[`Serial${i}_`] = { make: M => { const [, rx, tx] = M.mc.ports.find(q => q[0] === 'Serial' + i), o = { rx: [], rxPin: rx, tx, baud: 9600 }; M.hw.own(rx); M.hw.own(tx); (M.softs = M.softs || []).push(o); return o }, m: { ...LIB.SoftwareSerial.m, begin: optional(V0((M, o, b, more) => { o.baud = b || 9600 }, 'u32', 'any')) } };
+
 /* ---------- GPS: reads the real text the module sends ---------- */
 const readOnce = o => { o.fresh = 0; return o.v ?? 0 }, gpsValue = (names, more = {}) => ({ need: 0, make: () => ({ v: null, fresh: 0 }), m: { isValid: n2('bool', (M, o) => o.v === null ? 0 : 1), isUpdated: n2('bool', (M, o) => o.fresh), age: n2('u32', (M, o) => o.at ? (M.us - o.at) / 1000 : 0xFFFFFFFF), ...Object.fromEntries(Object.entries(names).map(([n, [t, f]]) => [n, n2(t, (M, o) => f(readOnce(o), o))])), ...more } });
 LIB.TinyGPSLocation = gpsValue({ lat: ['f', v => v ? v[0] : 0], lng: ['f', v => v ? v[1] : 0] }); LIB.TinyGPSInteger = gpsValue({ value: ['u32', v => v] }); LIB.TinyGPSHDOP = gpsValue({ value: ['i32', v => v * 100], hdop: ['f', v => v] }); LIB.TinyGPSAltitude = gpsValue({ meters: ['f', v => v], feet: ['f', v => v * 3.28084], kilometers: ['f', v => v / 1000] }); LIB.TinyGPSSpeed = gpsValue({ kmph: ['f', v => v * 1.852], mph: ['f', v => v * 1.15078], mps: ['f', v => v * .514444], knots: ['f', v => v] }); LIB.TinyGPSCourse = gpsValue({ deg: ['f', v => v] });
@@ -182,7 +201,7 @@ LIB.TinyGPSPlus = {
 };
 
 /* ---------- SD card ---------- */
-const tidyName = n => String(n).replace(/^\/+/, '').toUpperCase(), mounted = M => M.sdPin >= 0 ? M.hw.wired('sd', { CS: M.sdPin, SCK: 13, MOSI: 11, MISO: 12 }) : null, busy = M => { M.sdAt = M.us; M.us += 900 }, addTo = (M, o, s) => { if (!o.ok || !o.w) return; o.f[o.n] = (o.f[o.n] || '') + s; o.pos = o.f[o.n].length; busy(M) }, rest0 = o => o.ok ? o.f[o.n].slice(o.pos) : '';
+const tidyName = n => String(n).replace(/^\/+/, '').toUpperCase(), mounted = M => M.sdPin >= 0 ? M.hw.wired('sd', { CS: M.sdPin, ...M.hw.fastBus }) : null, busy = M => { M.sdAt = M.us; M.us += 900 }, addTo = (M, o, s) => { if (!o.ok || !o.w) return; o.f[o.n] = (o.f[o.n] || '') + s; o.pos = o.f[o.n].length; busy(M) }, rest0 = o => o.ok ? o.f[o.n].slice(o.pos) : '';
 LIB.SD_ = {
   m: {
     begin: optional(n2('bool', (M, o, cs = 10) => { M.hw.own(cs); M.sdPin = cs; M.us += 20000; return !M.hw.circ || mounted(M) ? 1 : 0 }, 'i16', 'any')), exists: n2('bool', (M, o, n) => { const p = mounted(M); return p && tidyName(n) in cardOf(p.id) ? 1 : 0 }, 'str'), remove: n2('bool', (M, o, n) => { const p = mounted(M), f = p && cardOf(p.id), k = tidyName(n); if (!f || !(k in f)) return 0; delete f[k]; return 1 }, 'str'), mkdir: n2('bool', () => 1, 'str'),

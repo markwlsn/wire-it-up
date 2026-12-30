@@ -150,6 +150,15 @@ func TestReal(t *testing.T) {
 	if !c.OK || !strings.HasPrefix(c.Hex, ":") || c.Flash == 0 {
 		t.Fatalf("a simple sketch: %+v", c)
 	}
+	for _, b := range []string{"mega", "mini"} { // a Mega has pin 53 and three more serial ports, a Pro Mini has A7
+		code := map[string]string{"mega": "void setup() { Serial3.begin(9600); digitalWrite(53, HIGH); }\nvoid loop() {}\n", "mini": "void setup() { Serial.println(analogRead(A7)); }\nvoid loop() {}\n"}[b]
+		if c = a.compile(code, b); !c.OK || c.Flash == 0 {
+			t.Errorf("a sketch for the %s: %+v", b, c)
+		}
+	}
+	if c = a.compile("void setup() { Serial3.begin(9600); }\nvoid loop() {}\n", "uno"); c.OK {
+		t.Error("an Uno has no Serial3, but this compiled")
+	}
 	if c = a.compile("void setup() {\n  foo();\n}\nvoid loop() {}\n", "nano"); c.OK || len(c.Problems) == 0 || c.Problems[0].Line != 2 {
 		t.Errorf("a mistake on line 2: %+v", c)
 	}

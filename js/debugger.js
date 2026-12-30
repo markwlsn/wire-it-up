@@ -18,7 +18,7 @@ function debugPaint(fresh) {
   varsWere = new Map(l.map(v => [v.global + v.name, v.value])); $('vars').innerHTML = `<table><thead><tr><th scope="col">Variable</th><th scope="col">Value</th><th scope="col">Used in</th></tr></thead><tbody>${html}</tbody></table>`;
 }
 function debugDo(how) { const sk = sim.sk; if (!sk?.dbg) return; if (how === 'go' && !sk.paused) { sk.mode = 'in'; return debugPaint(true) } if (!sk.paused) return; sk.resume(how); sim.last = performance.now(); debugPaint(true) }
-$('debug').onclick = () => { if (!uno()) return toast('Add an Uno board to run code.'); start({ stops, step: true }); if (sim.on) setTab('code') };
+$('debug').onclick = () => { if (!uno()) return toast('Add a board to run code.'); start({ stops, step: true }); if (sim.on) setTab('code') };
 $('dbg').addEventListener('click', e => { const k = e.target.closest('[data-dbg]')?.dataset.dbg; if (k) debugDo(k) });
 $('which1').addEventListener('click', e => { const b = e.target.closest('[data-board]'); if (b) useBoard(b.dataset.board) });
 $('nums').addEventListener('click', e => { const h = parseFloat(getComputedStyle($('nums')).lineHeight), r = $('nums').getBoundingClientRect(); toggleStop(Math.floor((e.clientY - r.top + $('nums').scrollTop - 8) / h) + 1) });

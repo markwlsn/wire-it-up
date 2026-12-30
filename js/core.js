@@ -13,13 +13,23 @@ const part = id => S.parts.find(p => p.id === id), kind = t => S.parts.filter(p 
    S.code is the sketch of that open board, and S.codes keeps the sketches of the others by id */
 let onBoard = null; const MAXBOARDS = 4, boards = () => S.parts.filter(p => DEF[p.t].brain), uno = () => { for (const id of [onBoard, S.board]) { const p = id && part(id); if (p && DEF[p.t].brain) return p } return S.parts.find(p => DEF[p.t].brain) };
 /* What to call a board: Uno, or Uno 1 and Uno 2 when there are more of a kind */
-const boardName = id => { const p = part(id), l = p ? kind(p.t) : [], n = p ? DEF[p.t].name.replace(' board', '') : 'Uno'; return l.length > 1 ? `${n} ${l.indexOf(p) + 1}` : n };
+const boardName = id => { const p = part(id), l = p ? kind(p.t) : [], n = p ? BOARDS[p.t].short : 'Uno'; return l.length > 1 ? `${n} ${l.indexOf(p) + 1}` : n };
+/* Its whole name, as on the tag above it: Arduino Uno R3 */
+const boardTitle = id => { const p = part(id), l = kind(p.t); return DEF[p.t].name + (l.length > 1 ? `, number ${l.indexOf(p) + 1}` : '') };
 const inBoard = (id, f) => { const was = onBoard; onBoard = id; try { return f() } finally { onBoard = was } };
 const pinIndex = parts => { const m = new Map(); for (const p of parts) for (const q of pinsOf(p)) m.set(q.key, q); return m };
 const indexPins = () => { pinMap = pinIndex(S.parts) };
 /* A wire can be left with one loose end. That end is always w.b, named '@' + the wire's id, and lies on the mat at w.e */
 const isLoose = w => w.b[0] === '@';
 const spot = k => pinMap.get(k) || (k && k[0] === '@' && (w => w && { key: k, x: w.e[0], y: w.e[1] })(S.wires.find(w => w.b === k))) || undefined;
+
+/* Which pins carry the same signal. It goes on through a resistor of up to 10 kΩ and through a level converter, so protecting a pin
+   doesn't cut the talk between a board and a module. Supplies end it: the lower half of a voltage divider only leads to GND. */
+function signalOf(f) {
+  const stop = new Set(), up = new Map(), find = k => { let r = f(k); while (up.has(r)) r = up.get(r); return r }, join = (a, b) => { a = find(a); b = find(b); if (a !== b && !stop.has(a) && !stop.has(b)) up.set(a, b) };
+  for (const p of S.parts) { const d = DEF[p.t]; for (const [n] of d.pins) if (d.brain ? /^(GND|5V|3V3|VIN|RST|RESET|AREF|IOREF)/.test(n) : d.source || p.t === 'bat' || d.pwr?.slice(0, 2).includes(n)) stop.add(f(p.id + ':' + n)) }
+  for (const p of S.parts) { if (p.t === 'res' && p.v <= 1e4) join(p.id + ':1', p.id + ':2'); for (const [a, b] of DEF[p.t].passes || []) join(p.id + ':' + a, p.id + ':' + b) } return find;
+}
 
 /* ---------- Connections. Returns find(pinKey): pins with the same answer are joined. ---------- */
 function connect(press, parts = S.parts, wires = S.wires, pins = parts === S.parts ? pinMap : pinIndex(parts)) {
@@ -28,7 +38,7 @@ function connect(press, parts = S.parts, wires = S.wires, pins = parts === S.par
   for (const q of pins.values()) { const k = q.x * 1000 + q.y; at.has(k) ? join(q.key, at.get(k)) : at.set(k, q.key) }
   for (const p of parts) {
     const k = n => p.id + ':' + n;
-    if (p.t === 'uno') { join(k('GND1'), k('GND2')); join(k('GND1'), k('GND3')); join(k('SDA'), k('A4')); join(k('SCL'), k('A5')) }
+    for (const [x, y] of DEF[p.t].joints || []) join(k(x), k(y));
     if (p.t === 'btn') { join(k('L1'), k('L2')); join(k('R1'), k('R2')); if (press === true || press.has(p.id)) join(k('L1'), k('R1')) }
     if (p.t === 'sw' && p.c.on !== null) join(k('C'), k(p.c.on ? '2' : '1'));
     if (p.t === 'seg') join(k('K1'), k('K2'));
@@ -54,7 +64,7 @@ const gScore = new Float32Array(NC * 4), from = new Int32Array(NC * 4), seen = n
 function buildCost() {
   cost.fill(1);
   const add = (b, v) => { for (let y = Math.max(0, Math.ceil(b[1] * 2)); y <= Math.min(GY - 1, b[3] * 2); y++)for (let x = Math.max(0, Math.ceil(b[0] * 2)); x <= Math.min(GX - 1, b[2] * 2); x++)cost[y * GX + x] += v };
-  for (const p of S.parts) add(bodyOf(p), p.t === 'uno' ? 5 : p.t === 'bb' ? .15 : DEF[p.t].big ? 14 : 25);
+  for (const p of S.parts) add(bodyOf(p), DEF[p.t].sock ? 5 : p.t === 'bb' ? .15 : DEF[p.t].big ? 14 : 25);
   for (const q of pinMap.values()) { const i = q.y * 2 * GX + q.x * 2; if (i >= 0 && i < NC) cost[i] += 6 }
 }
 const mark = w => w.cells.forEach((c, i) => { const n = w.cells[i + 1]; if (n !== undefined) { const d = Math.abs(n - c) === 1 ? 0 : 1; occ[d][c] = occ[d][n] = 1 } });

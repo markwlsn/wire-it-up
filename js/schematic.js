@@ -20,11 +20,11 @@ const Schematic = (() => {
   /* Box symbols: which pins go on the left and right */
   const BOX = { pot: [['1', '2'], ['W']], sw: [['1', '2'], ['C']], rgb: [['R', 'G', 'B'], ['−']], reg: [['IN', 'GND'], ['OUT']], tmp: [['V+', 'GND'], ['OUT']], sonar: [['VCC', 'TRIG', 'ECHO', 'GND'], []], dht: [['VCC', 'DATA', 'GND'], []], pir: [['VCC', 'OUT', 'GND'], []], servo: [['V+', 'SIG', 'GND'], []], lcd: [['VCC', 'SDA', 'SCL', 'GND'], []], ne555: [['VCC', 'RST', 'DIS', 'THR', 'TRIG'], ['OUT', 'CTL', 'GND']], seg: [['a', 'b', 'c', 'd', 'e', 'f', 'g', 'dp'], ['K1']] };
   for (const t in DEF) if (DEF[t].mod && !DEF[t].two && !DEF[t].glyph) BOX[t] = DEF[t].box || [DEF[t].pins.map(q => q[0]), []];
-  const shown = n => n.replace(/^GND\d$/, 'GND').replace(/^K1$/, 'K').replace(/^D(\d)/, 'D$1');
+  const shown = n => n.replace(/^GND\d$/, 'GND').replace(/^K1$/, 'K').replace(/^D(\d)/, 'D$1'), repeats = (t, n) => REPEAT.test(n) || !!BOARDS[t].twin.has(n);
 
   function build(wide) {
     const f = netlist(), u = uno(), names = refs(), parts = S.parts.filter(p => p.t !== 'bb'), cnt = new Map(), bat = kind('bat')[0], tr = kind('tr')[0];
-    for (const q of pinMap.values()) if (q.p.t !== 'bb' && !(DEF[q.p.t].brain && /^S[DC][AL]$/.test(q.n))) { const k = f(q.key); (cnt.get(k) || cnt.set(k, new Set()).get(k)).add(q.p.id + (/^(btn|seg)$/.test(q.p.t) ? '' : q.n)) } const busy = key => cnt.get(f(key)).size > 1;
+    for (const q of pinMap.values()) if (q.p.t !== 'bb' && !(DEF[q.p.t].brain && repeats(q.p.t, q.n))) { const k = f(q.key); (cnt.get(k) || cnt.set(k, new Set()).get(k)).add(q.p.id + (/^(btn|seg)$/.test(q.p.t) ? '' : q.n)) } const busy = key => cnt.get(f(key)).size > 1;
     /* Supplies and ground. A second supply is only named when it shares the first one's ground */
     const lab = kind('lab')[0], gen = kind('gen')[0], pw = new Map(), gnd = u ? u.id + ':GND1' : lab ? lab.id + ':COM' : bat ? bat.id + ':−' : gen ? gen.id + ':GND' : null, shares = k => f(k) === f(gnd), rail = (k, n) => { if (busy(k) && !pw.has(f(k))) pw.set(f(k), n) };
     if (gnd) pw.set(f(gnd), 'GND'); if (u) { pw.set(f(u.id + ':5V'), '5V'); pw.set(f(u.id + ':3V3'), '3V3') } if (lab && shares(lab.id + ':COM')) { rail(lab.id + ':+', '+' + lab.c.v + ' V'); rail(lab.id + ':−', '−' + lab.c.v + ' V') } if (bat && shares(bat.id + ':−')) rail(bat.id + ':+', valueOf(bat));
@@ -33,7 +33,7 @@ const Schematic = (() => {
       const o = { p, ref: names[p.id], val: valueOf(p), pins: [], flip: false };
       if (TWO[p.t]) { o.two = true; o.w = 6; o.h = 2; o.base = TWO[p.t].map((n, i) => ({ n, x: i * 6, y: 0, side: i ? 1 : -1 })) }
       else {
-        let l, r; if (DEF[p.t].brain) { const on = unoPins.map(q => q[0]).filter(n => !/^(GND[23]|SDA|SCL|IOREF|RESET|RST2?|AREF|VIN)$/.test(n) && busy(p.id + ':' + n)); l = on.filter(n => /^(5V|3V3|GND1)$/.test(n)); r = on.filter(n => /^D/.test(n)).sort((a, b) => b.slice(1) - a.slice(1)).concat(on.filter(n => /^A/.test(n))); if (!l.length && !r.length) l = ['5V', 'GND1'] }
+        let l, r; if (DEF[p.t].brain) { const on = DEF[p.t].pins.map(q => q[0]).filter(n => !repeats(p.t, n) && busy(p.id + ':' + n)), num = n => +n.slice(1); l = on.filter(n => /^(5V|3V3|GND1)$/.test(n)); r = on.filter(n => /^D\d/.test(n)).sort((a, b) => num(b) - num(a)).concat(on.filter(n => /^A\d/.test(n)).sort((a, b) => num(a) - num(b)), on.filter(n => !/^[AD]\d|^(5V|3V3|GND1)$/.test(n))); if (!l.length && !r.length) l = ['5V', 'GND1'] }
         else if (DEF[p.t].glyph) { l = DEF[p.t].glyph.l; r = DEF[p.t].glyph.r } else if (p.t === 'ic') { l = []; r = []; for (const [q, ...i] of gatePins(p.v)) if ([q, ...i].some(n => busy(p.id + ':' + n))) { i.forEach(n => l.push(String(n))); r.push(String(q)); while (r.length < l.length) r.push(null) } l.push('14', '7') } else[l, r] = BOX[p.t];
         o.h = Math.max(l.length, r.length, 1) * 2 + 1; o.w = DEF[p.t].brain ? 10 : DEF[p.t].glyph?.w || 8; o.base = [...l.map((n, i) => n && ({ n, x: -1, y: 1.5 + i * 2 | 0, side: -1 })), ...r.map((n, i) => n && ({ n, x: o.w + 1, y: 1.5 + i * 2 | 0, side: 1 }))].filter(Boolean);
       } return o;
@@ -79,7 +79,7 @@ const Schematic = (() => {
       if (y) return `<rect x="${o.x * G}" y="${o.y * G}" width="${o.w * G}" height="${o.h * G}" fill="transparent"/><g transform="translate(${(o.x + (o.flip ? o.w : 0)) * G},${o.y * G}) scale(${sx},1)">${L(y.d) + fillP(y.a || 'M0 0Z')}</g>` + o.pins.map(q => L(`M${q.x} ${q.y}L${q.x - q.side} ${q.y}`)).join('') + text(o.x + o.w / 2, o.y - .5, o.ref, 'middle', 12, 'font-weight="500"') + text(o.x + o.w / 2 + (o.w > 6 ? 1.2 : 0), o.y + o.h + .6, y.m || '', 'middle', 10);
       g = `<rect x="${o.x * G}" y="${o.y * G}" width="${o.w * G}" height="${o.h * G}" rx="3" fill="var(--soft)" stroke="${INK}" stroke-width="1.8"/>` + text(o.x + o.w / 2, o.y - .5, o.ref + '  ' + nm, 'middle', 12, 'font-weight="500"');
     }
-    for (const q of o.pins) { if (o.two) continue; const e = q.x - q.side; g += L(`M${q.x} ${q.y}L${e} ${q.y}`); g += text(e - q.side * .4, q.y + .33, p.t === 'ic' ? q.n : shown(q.n), q.side < 0 ? 'start' : 'end', 11) } return g;
+    for (const q of o.pins) { if (o.two) continue; const e = q.x - q.side; g += L(`M${q.x} ${q.y}L${e} ${q.y}`); g += text(e - q.side * .4, q.y + .33, p.t === 'ic' ? q.n : DEF[p.t].brain ? pinWord(p.t, q.n) : shown(q.n), q.side < 0 ? 'start' : 'end', 11) } return g;
   }
   const flag = (q, name, len = 2) => { const s = q.side, x = q.x + len * s, y = q.y; if (name.tag) return L(`M${q.x} ${y}L${x - s * .8} ${y}`) + text(x - s * .5, y + .32, esc(name.tag), s < 0 ? 'end' : 'start', 10.5); return name === 'GND' ? L(`M${q.x} ${y}L${x} ${y}L${x} ${y + .6}M${x - .8} ${y + .6}L${x + .8} ${y + .6}M${x - .5} ${y + .95}L${x + .5} ${y + .95}M${x - .2} ${y + 1.3}L${x + .2} ${y + 1.3}`) : L(`M${q.x} ${y}L${x} ${y}L${x} ${y - .7}M${x - .6} ${y - .7}L${x + .6} ${y - .7}`) + text(x, y - 1, name, 'middle', 11) };
   function svg(plain) {

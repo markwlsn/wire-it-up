@@ -244,7 +244,8 @@ type compiled struct {
 	Said     string    `json:"said,omitempty"`    // everything the compiler said, when no line could be found
 }
 
-var boards = map[string]string{"uno": "arduino:avr:uno", "nano": "arduino:avr:nano"}
+// The boards that WireItUp can run compiled sketches on. They all use the same compiler.
+var boards = map[string]string{"uno": "arduino:avr:uno", "nano": "arduino:avr:nano", "mini": "arduino:avr:pro", "mega": "arduino:avr:mega"}
 
 func (a *arduino) compile(code, board string) compiled {
 	if ready, doing := a.state(); !ready {

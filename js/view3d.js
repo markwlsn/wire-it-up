@@ -29,15 +29,17 @@ const View3D = (() => {
     movers.push({ fn: () => { const [b, k, dead] = pick(); if (k) { m.emissive = col(k); s.material.color = col(k) } if (dead) { m.color = col('#2a2624'); m.opacity = .92 } m.emissiveIntensity = b * .85; s.material.opacity = b * .5; core.material.opacity = b * .7 } });
   }
 
+  /* The two lights of a board, and the grid of lights that some have */
+  function boardLamps(p, g) {
+    const [a, b] = lightsOf(p.t), z = DEF[p.t].sock ? 1.25 : 1.5; for (const [[x, y], c, f] of [[a, '#ff9d2e', l => l.led], [b, '#3dff7c', l => l.on]]) { const s = shine(g, x, z, y, 2.4); s.material.color = col(c); movers.push({ fn: () => { s.material.opacity = f(liveOf(p)) ? .95 : 0 } }) }
+    if (DEF[p.t].mcu.grid) { const [x, y, w, h] = GRIDAT, s = print(p, () => gridSVG(liveOf(p).grid), w, h, x, y, 6, true); movers.push({ tex: s.userData.paint }); g.add(flat(s, x + w / 2, 1.22, y + h / 2)) }
+  }
   const MODEL = {
     bb: (p, g) => {
       const parts = MODELS.parts.bb; for (const m in parts.body) g.add(mesh(geo('bb', 'body', m), mat(m))); const holes = bbPins, M = new T.Matrix4();
       for (const m in parts.pocket) { const k = new T.InstancedMesh(geo('bb', 'pocket', m), mat(m), holes.length); holes.forEach(([, x, z], i) => k.setMatrixAt(i, M.makeTranslation(x, 0, z))); k.receiveShadow = true; if (m !== 'abs') k.material = mat(m === 'grey' ? '#55585c' : '#1b1d1f', { envMapIntensity: .1 }); k.frustumCulled = false; g.add(k) } g.add(mesh(new T.BoxGeometry(30.9, 2.35, 18.9), mat('abs'), 15.5, 1.18, 9.5), marks(p, 31, 19, TOP + .012));
     },
-    uno: (p, g) => {
-      model('uno', g); g.add(marks(p, 21, 16, .962, 0, 0)); const w = print(p, () => label(212, 183, 'ATMEGA328P', 9, '#aeb3b8'), 10, 1.4, 8.6, 10.6); g.add(flat(w, 13.6, 3.108, 11.3));
-      for (const [x, z, c, f] of [[16.1, 4.2, '#ff9d2e', l => l.led], [19.67, 3.57, '#3dff7c', l => l.on]]) { const s = shine(g, x, 1.25, z, 2.4); s.material.color = col(c); movers.push({ fn: () => { s.material.opacity = f(liveOf(p)) ? .95 : 0 } }) }
-    },
+    uno: (p, g) => { model('uno', g); g.add(marks(p, 21, 16, .962, 0, 0)); const w = print(p, () => label(212, 183, 'ATMEGA328P', 9, '#aeb3b8'), 10, 1.4, 8.6, 10.6); g.add(flat(w, 13.6, 3.108, 11.3)); boardLamps(p, g) },
     led: (p, g) => lens(g, 'led', 'led' + p.v, LEDS[p.v][0], .5, 2, () => { const l = liveOf(p); return [l.dead ? 0 : bright(l.mA), 0, l.dead] }),
     rgb: (p, g) => lens(g, 'rgb', 'ledwhite', '#ffffff', 1.5, 2.1, () => { const l = liveOf(p), m = (l.all || []).map(bright), b = l.dead ? 0 : Math.max(0, ...m), k = Math.max(...m, .001); return [b, b > .02 ? '#' + [0, 1, 2].map(i => Math.round(255 * Math.pow((m[i] || 0) / k, .7)).toString(16).padStart(2, '0')).join('') : 0, l.dead] }),
     res: (p, g) => { model('res', g); const s = String(p.v), b = [+s[0], +s[1], s.length - 2].map(k => k < 0 ? '#b8923a' : BAND[k]);[[1.07, .458, b[0]], [1.68, .368, b[1]], [2.03, .368, b[2]], [2.93, .458, '#b8923a']].forEach(([x, r, c]) => g.add(lay(r, .2, mat(c, { roughness: .4 }), x, .5, 0))) },
@@ -65,9 +67,9 @@ const View3D = (() => {
   function module(p, g) {
     const d = DEF[p.t], n = model(d.pic || p.t, g), b = d.body, on = () => ({ ...liveOf(p), d3: 1 }), face = FACE[d.pic || p.t]; if (d.mark && d.big) g.add(flat(print(p, () => d.mark(p, {}), b[2] - b[0], b[3] - b[1], b[0], b[1], 5), (b[0] + b[2]) / 2, d.markZ || 1.014, (b[1] + b[3]) / 2)); else if (d.mark && face) { const [w, h, x, y, z] = face; g.add(front(print(p, () => d.mark({ ...p, r: 0 }), w, h, x, y, 8), x + w / 2, -(y + h / 2), z)) } else if (d.mark) { const [x, y, w, h, z] = d.printAt || [.4, .75, 6.4, 1.6, 1.512]; g.add(flat(print(p, () => d.mark({ ...p, r: 0 }), w, h, x, y, 6), x + w / 2, z, y + h / 2)) }
     for (const s of d.sheets || []) { const q = print(p, () => s.svg(p, on()), s.w, s.h, s.x, s.y, s.k || 5, s.glow); if (s.glow || s.live) movers.push({ tex: q.userData.paint }); g.add(flat(q, s.x + s.w / 2, s.z, s.y + s.h / 2)) }
-    d.d3?.(p, g, n, { pivot, live: liveOf, move: fn => movers.push({ fn }), shine: (g, x, y, z, size, c) => { const s = shine(g, x, y, z, size); if (c) s.material.color = col(c); return s } });
+    if (d.brain) boardLamps(p, g); d.d3?.(p, g, n, { pivot, live: liveOf, move: fn => movers.push({ fn }), shine: (g, x, y, z, size, c) => { const s = shine(g, x, y, z, size); if (c) s.material.color = col(c); return s } });
   }
-  const pinY = q => !q.p ? (S.parts.some(p => p.t === 'uno' && inBox(bodyOf(p), q.x, q.y)) ? 3.05 : .4) : q.p.t === 'bb' ? TOP : q.p.t === 'uno' ? 3.05 : { tr: 2.2, bat: 1.5, motor: .45, servo: .55, lcd: 2.1 }[q.p.t] ?? (DEF[q.p.t].big ? 1.55 : TOP + .1);
+  const pinY = q => !q.p ? (S.parts.some(p => DEF[p.t].sock && inBox(bodyOf(p), q.x, q.y)) ? 3.05 : .4) : q.p.t === 'bb' ? TOP : DEF[q.p.t].sock ? 3.05 : { tr: 2.2, bat: 1.5, motor: .45, servo: .55, lcd: 2.1 }[q.p.t] ?? (DEF[q.p.t].big ? 1.55 : TOP + .1);
   let shellG, pinG; const shell = () => { if (!shellG) { shellG = new T.CylinderGeometry(.36, .42, 1.2, 4, 1); shellG.rotateY(Math.PI / 4); shellG = shellG.toNonIndexed(); shellG.computeVertexNormals(); shellG.userData.keep = true } return shellG }, pin = () => { if (!pinG) { pinG = new T.BoxGeometry(.2, 1.2, .2); pinG.userData.keep = true } return pinG };
   function build() {
     const k = JSON.stringify([S.parts.map(p => [p.id, p.t, p.x, p.y, p.r, p.v]), S.wires.map(w => [w.a, w.b, w.c, w.e])]); if (k === key) return; key = k; if (root) { scene.remove(root); root.traverse(m => { if (m.geometry && !m.geometry.userData.keep) m.geometry.dispose() }) } root = new T.Group(); scene.add(root); movers = []; drops = []; render2D();

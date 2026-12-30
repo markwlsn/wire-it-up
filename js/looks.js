@@ -22,14 +22,7 @@ const dots = (ch, x, y, dx, dy) => { const c = Array.isArray(ch) ? ch : DOTS[ch.
 const SEG = (() => { const t = 3.3, h = (x1, x2, y) => `M${x1} ${y}l${t} ${-t}H${x2 - t}l${t} ${t}l${-t} ${t}H${x1 + t}z`, v = (x, y1, y2) => `M${x} ${y1}l${t} ${t}V${y2 - t}l${-t} ${t}l${-t} ${-t}V${y1 + t}z`; return [h(17, 47, 21), v(47.7, 21.8, 47.3), v(47.7, 48.7, 74.2), h(17, 47, 75), v(16.3, 48.7, 74.2), v(16.3, 21.8, 47.3), h(17, 47, 48)] })();
 
 const LOOK = {
-  uno: {
-    mark(p, l) {
-      const pwm = n => /^D(3|5|6|9|10|11)$/.test(n) ? `<tspan ${FONT} font-size="10" dy=".8">~</tspan><tspan dy="-.8"></tspan>` : '', pin = unoPins.map(([n, x, y]) => `<text transform="translate(${x * P + 2.4},${(y === 1 ? 1.72 : 14.32) * P}) rotate(-90)" text-anchor="${y === 1 ? 'end' : 'start'}" font-size="7.8" font-weight="600" ${SILK} fill="#fff">${pwm(n)}${n.replace(/^GND\d/, 'GND').replace(/^D/, '')}</text>`).join('');
-      const led = (x, y, n, c, on, side) => (on ? `<circle cx="${x}" cy="${y}" r="13" fill="url(#glow-${c})"/><rect x="${x - 3}" y="${y - 2}" width="6" height="4" rx="1" fill="#fff" opacity=".9"/>` : '') + `<text x="${x + side * 8}" y="${y + 2.4}" text-anchor="${side > 0 ? 'start' : 'end'}" font-size="7" font-weight="600" ${SILK} fill="#fff">${n}</text>`;
-      return pin + `<text x="205" y="118" text-anchor="middle" font-size="36" font-weight="700" letter-spacing="1" ${FONT} fill="#fff">UNO</text>${label(205, 131, 'WireItUp trainer board', 8.5)}${label(264, 57, 'DIGITAL (PWM ~)', 6.8)}
-        ${led(257.6, 67.2, 'L', 'amber', l.led, 1)}${led(257.6, 79.2, 'TX', 'amber', 0, 1)}${led(257.6, 91.2, 'RX', 'amber', 0, 1)}${led(314.7, 57, 'ON', 'green', l.on, -1)}${label(212, 183, 'ATMEGA328P', 9, '#aeb3b8')}${label(14, 59.5, 'RESET', 5.4)}`;
-    }
-  },
+  uno: { mark: (p, l) => pinNames('uno') + boardMarks.uno(p, l) + lampSVG(p, l) },
   bb: {
     mark() {
       const t = (x, y, s, c = '#8b8f94', z = 7.5) => label(x * P, y * P, s, z, c), blue = '#2c62b8', red = '#c9302b';

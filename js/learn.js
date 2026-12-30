@@ -575,16 +575,19 @@ function buildFault(f) {
 /* ---------- Is this circuit connected like the example? Returns a map from example part ids to the student's, or null. ---------- */
 function matches(ref, strict) {
   const rf = connect(new Set(), ref.parts, ref.wires), uf = connect(new Set()), rp = ref.parts.filter(p => p.t !== 'bb'), used = new Map();
-  for (const p of rp) for (const [n] of DEF[p.t].pins) { const k = rf(p.id + ':' + n); if (p.t === 'uno' && /^(GND[23]|SDA|SCL)$/.test(n)) continue; used.set(k, (used.get(k) || 0) + 1) }
+  for (const p of rp) for (const [n] of DEF[p.t].pins) { const k = rf(p.id + ':' + n); if (DEF[p.t].joints?.some(j => j[1] === n)) continue; used.set(k, (used.get(k) || 0) + 1) }
   const map = new Map(), fwd = new Map(), back = new Map(), taken = new Set(), order = [...rp].sort((a, b) => kind(a.t).length - kind(b.t).length);
   const colours = new Set(rp.filter(p => p.t === 'led').map(p => p.v)).size > 1;
   const closeTo = (a, b) => a.t === 'led' ? !colours || a.v === b.v : a.t === 'ic' ? a.v === b.v : typeof a.v !== 'number' || a.t === 'bat' ? true : b.v / a.v < (strict ? 2.6 : 5) && a.v / b.v < (strict ? 2.6 : 5);
   const swaps = p => { const s = SWAP[p.t]; if (!s) return [n => n]; const m = {}; s.forEach(([a, b]) => { m[a] = b; m[b] = a }); return [n => n, n => m[n] || n] };
+  /* Another board than the one in the example is fine. Its bus pins may have other names */
+  const nets1 = new Map(); for (const p of rp) if (!DEF[p.t].brain) for (const [n] of DEF[p.t].pins) if (/^(SDA|SCL|MOSI|MISO|SCK)$/.test(n) && (n !== 'SDA' || !DEF[p.t].spi)) nets1.set(rf(p.id + ':' + n), n);
+  const onOther = (r, u) => n => { const w = nets1.get(rf(r.id + ':' + n)), m = mcuOf(u), i = w === 'SDA' ? m.sda : w === 'SCL' ? m.scl : m.spi[['MOSI', 'MISO', 'SCK'].indexOf(w)]; return m.io[i] || n };
   const tryPart = i => {
     if (i === order.length) return true; const r = order[i];
-    for (const u of kind(r.t)) {
+    for (const u of DEF[r.t].brain ? boards() : kind(r.t)) {
       if (taken.has(u.id) || !closeTo(r, u)) continue;
-      for (const sw of swaps(r)) {
+      for (const sw of u.t !== r.t ? [onOther(r, u)] : swaps(r)) {
         const added = []; let ok = true;
         for (const [n] of DEF[r.t].pins) { const a = rf(r.id + ':' + n); if ((used.get(a) || 0) < 2) continue; const b = uf(u.id + ':' + sw(n)); if (fwd.has(a) ? fwd.get(a) !== b : back.has(b)) { ok = false; break } if (!fwd.has(a)) { fwd.set(a, b); back.set(b, a); added.push([a, b]) } }
         if (ok) { taken.add(u.id); map.set(r.id, [u.id, sw]); if (tryPart(i + 1)) return true; taken.delete(u.id); map.delete(r.id) } for (const [a, b] of added) { fwd.delete(a); back.delete(b) }

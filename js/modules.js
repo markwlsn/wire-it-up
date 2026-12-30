@@ -4,10 +4,10 @@
      net(n)              what it does electrically. n has R (resistor), out (a voltage against GND), D (LED) and K (something that switches)
      mark, sheets, live  what is printed on it, printed or lit surfaces higher up, and glowing details for the 2D view
      d3(p, g, n, A)      moving pieces in the 3D view
-     state(p, s)         what it shows right now. s has c (the circuit), sk (the running sketch) and bd (the Uno's pins)
+     state(p, s)         what it shows right now. s has c (the circuit), sk (the running sketch) and bd (the board's pins)
      clock(p, bd)        for parts that react to every change of a pin
      play(p, x, y, on)   using it with the mouse while the circuit runs
-     demo                an example: which Uno pins it uses, and a sketch. {OUT} in the sketch becomes the pin that OUT was wired to
+     demo                an example: which pins of the board it uses, named as on an Uno, and a sketch. {OUT} in the sketch becomes the pin that OUT was wired to
    Its picture and 3D model come from models/parts_mods.py, and its Arduino library, if it has one, from libs.js. */
 'use strict';
 /* 5 × 7 dot characters for the LCD, five columns each, from a space to ~ */
@@ -18,26 +18,26 @@ const badge = (x, y, s) => { const w = String(s).length * 5.4 + 10; return `<rec
 const chipLed = (x, y, c, on) => on ? `<circle cx="${x * P}" cy="${y * P}" r="13" fill="url(#glow-${c})"/><rect x="${x * P - 4}" y="${y * P - 2.4}" width="8" height="4.8" rx="1" fill="#fff" opacity=".92"/>` : '';
 const slider = (k, name, def, unit = '%', min = 0, max = 100) => ({ k, label: name, min, max, step: 1, unit, def }), LIMIT = slider('lim', 'Trigger level', 50);
 const row = (names, x0) => names.split(' ').map((n, i) => [n, x0 + i, 0]);
-const i2cOK = (p, s) => { const u = uno(); return !!u && s.c.f(p.id + ':SDA') === s.c.f(u.id + ':A4') && s.c.f(p.id + ':SCL') === s.c.f(u.id + ':A5') };
+const i2cOK = (p, s) => { const u = uno(); return !!u && s.c.sig(p.id + ':SDA') === s.c.sig(keyOn(u, mcuOf(u).sda)) && s.c.sig(p.id + ':SCL') === s.c.sig(keyOn(u, mcuOf(u).scl)) };
 /* The object in the sketch that talks to this module, matched by the pins it uses */
-const device = (s, kind, pins) => s.sk?.devs.find(o => o.kind === kind && pins(o).every(([n, key]) => n >= 0 && n < 20 && s.bd.net(n) === s.c.f(key)));
+const device = (s, kind, pins) => s.sk?.devs.find(o => o.kind === kind && pins(o).every(([n, key]) => s.bd.m.io[n] && s.bd.net(n) === s.c.sig(key)));
 const setup = (io, more = '') => `void setup() {\n  Serial.begin(9600);\n${io}}\n${more}`;
 
 /* Sensor boards with a comparator: AO follows the reading, DO switches at the trigger level */
-const analogBoard = (o, volts, high, k) => ({ pwr: ['VCC', 'GND', 3], opt: [], one: ['DO', 'AO'], net: n => { const hot = () => n.p.c[k] > n.p.c.lim; n.R('VCC', 'GND', 1500); n.out('AO', () => volts(n.p.c[k] / 100), 500); n.out('DO', () => hot() === high ? 5 : 0, 500) }, ...o, hot: p => p.c[k] > p.c.lim });
+const analogBoard = (o, volts, high, k) => ({ pwr: ['VCC', 'GND', 3], opt: [], one: ['DO', 'AO'], net: n => { const hot = () => n.p.c[k] > n.p.c.lim; n.R('VCC', 'GND', 1500); n.out('AO', () => n.up(volts(n.p.c[k] / 100)), 500); n.out('DO', () => hot() === high ? n.up(5) : 0, 500) }, ...o, hot: p => p.c[k] > p.c.lim });
 
 MOD.soil = {
   name: 'Soil moisture sensor', cat: 'Sensors', pins: row('GND VCC AO', 1), body: [0, .6, 4, 15.8], tags: 'plant water garden capacitive humidity earth', about: 'Push it into soil. Its AO voltage falls as the soil gets wetter.', pwr: ['VCC', 'GND', 3], ctl: [slider('wet', 'Moisture', 40)],
-  net: n => { n.R('VCC', 'GND', 1000); n.out('AO', () => 2.95 - 1.55 * n.p.c.wet / 100, 500) }, mark: p => topNames('soil') + '<path d="M0 104H64" stroke="#fff" stroke-width="1.2" stroke-dasharray="4 3"/>' + label(32, 98, 'soil line', 6.5) + `<g transform="translate(35 182) rotate(-90)">${label(0, 0, 'SOIL MOISTURE', 9)}</g>`, live: p => badge(32, 124, p.c.wet + '%'),
+  net: n => { n.R('VCC', 'GND', 1000); n.out('AO', () => n.up(2.95 - 1.55 * n.p.c.wet / 100), 500) }, mark: p => topNames('soil') + '<path d="M0 104H64" stroke="#fff" stroke-width="1.2" stroke-dasharray="4 3"/>' + label(32, 98, 'soil line', 6.5) + `<g transform="translate(35 182) rotate(-90)">${label(0, 0, 'SOIL MOISTURE', 9)}</g>`, live: p => badge(32, 124, p.c.wet + '%'),
   demo: { w: { VCC: '5V', GND: 'GND', AO: 'A0' }, code: `const int sensor = {AO};\n\n${setup('')}\nvoid loop() {\n  int reading = analogRead(sensor);\n  int percent = map(reading, 604, 286, 0, 100);\n  Serial.print("Moisture: ");\n  Serial.print(percent);\n  Serial.println("%");\n  if (percent < 30) Serial.println("Time to water the plant!");\n  delay(1000);\n}\n` }
 };
 MOD.water = {
   name: 'Water level sensor', cat: 'Sensors', pins: row('S VCC GND', 1), body: [0, .6, 4, 13.4], tags: 'rain liquid tank flood', about: 'The more of its silver lines are under water, the higher the voltage on S.', pwr: ['VCC', 'GND', 3], ctl: [slider('wet', 'Water level', 30)],
-  net: n => { n.R('VCC', 'GND', 3000); n.out('S', () => n.p.c.wet ? .7 + 2.6 * n.p.c.wet / 100 : 0, 500) }, mark: () => topNames('water'), live: p => { const y = 207 - 126 * p.c.wet / 100; return (p.c.wet ? `<path d="M-6 ${y}q9 -4 19 0t19 0t19 0t19 0V207H-6z" fill="#3f8fe0" opacity=".42"/><path d="M-6 ${y}q9 -4 19 0t19 0t19 0t19 0" fill="none" stroke="#bfe0ff" stroke-width="1.4"/>` : '') + badge(32, 74, p.c.wet + '%') },
+  net: n => { n.R('VCC', 'GND', 3000); n.out('S', () => n.p.c.wet ? n.up(.7 + 2.6 * n.p.c.wet / 100) : 0, 500) }, mark: () => topNames('water'), live: p => { const y = 207 - 126 * p.c.wet / 100; return (p.c.wet ? `<path d="M-6 ${y}q9 -4 19 0t19 0t19 0t19 0V207H-6z" fill="#3f8fe0" opacity=".42"/><path d="M-6 ${y}q9 -4 19 0t19 0t19 0t19 0" fill="none" stroke="#bfe0ff" stroke-width="1.4"/>` : '') + badge(32, 74, p.c.wet + '%') },
   demo: { w: { VCC: '5V', GND: 'GND', S: 'A0' }, code: `const int sensor = {S};\n\n${setup('')}\nvoid loop() {\n  int level = analogRead(sensor);\n  Serial.println(level);\n  if (level > 500) Serial.println("The tank is almost full!");\n  delay(500);\n}\n` }
 };
 MOD.gas = analogBoard({
-  name: 'Gas and smoke sensor', cat: 'Sensors', pins: row('VCC GND DO AO', 2), body: [0, .6, 8, 11], tags: 'mq2 mq-2 fire alarm lpg air quality', about: 'AO rises with gas or smoke. DO goes LOW when it passes the trigger level.', ctl: [slider('gas', 'Gas or smoke', 15), LIMIT],
+  name: 'Gas and smoke sensor', cat: 'Sensors', pwr: ['VCC', 'GND', 4.5], pins: row('VCC GND DO AO', 2), body: [0, .6, 8, 11], tags: 'mq2 mq-2 fire alarm lpg air quality', about: 'AO rises with gas or smoke. DO goes LOW when it passes the trigger level.', ctl: [slider('gas', 'Gas or smoke', 15), LIMIT],
   mark: () => topNames('gas') + label(20, 128, 'MQ-2', 8) + label(19, 62, 'PWR', 6) + label(109, 62, 'GAS', 6), live: (p, l) => chipLed(1.2, 3.1, 'green', l.on) + chipLed(6.8, 3.1, 'red', l.hot) + badge(64, 134, p.c.gas + '%'),
   demo: { w: { VCC: '5V', GND: 'GND', AO: 'A0', DO: 'D2' }, code: `const int level = {AO}, alarm = {DO};\n\n${setup('  pinMode(alarm, INPUT);\n')}\nvoid loop() {\n  Serial.print("Gas: ");\n  Serial.print(analogRead(level));\n  // DO goes LOW when there is too much gas\n  if (digitalRead(alarm) == LOW) Serial.print("  DANGER!");\n  Serial.println();\n  delay(500);\n}\n` }
 }, x => .4 + 4.2 * x, false, 'gas');
@@ -53,11 +53,11 @@ MOD.sound = analogBoard({
 }, x => .3 + 4.4 * x, true, 'loud');
 MOD.irs = {
   name: 'Obstacle sensor', cat: 'Sensors', pins: row('VCC GND OUT', 1), body: [0, .6, 4, 9.9], tags: 'infrared ir line follower robot fc-51 proximity', about: 'Shines infrared light and looks for it bouncing back. OUT goes LOW when something is close.', pwr: ['VCC', 'GND', 3], ctl: [{ k: 'near', label: 'In front', toggle: ['Nothing', 'Object'], def: 0 }],
-  net: n => { n.R('VCC', 'GND', 250); n.out('OUT', () => n.p.c.near ? 0 : 5, 500) }, mark: () => topNames('irs'), live: (p, l) => chipLed(.9, 2.75, 'green', l.on) + chipLed(3.1, 2.75, 'red', l.on && p.c.near) + (p.c.near ? `<rect x="-6" y="172" width="76" height="12" rx="2" fill="#8d6a43" stroke="#5f452a"/>` + (l.on ? '<path d="M17 162l7 8M47 162l-7 8" stroke="#ff5a4c" stroke-width="1.6" stroke-dasharray="2.5 2"/>' : '') : ''),
+  net: n => { n.R('VCC', 'GND', 250); n.out('OUT', () => n.p.c.near ? 0 : n.up(5), 500) }, mark: () => topNames('irs'), live: (p, l) => chipLed(.9, 2.75, 'green', l.on) + chipLed(3.1, 2.75, 'red', l.on && p.c.near) + (p.c.near ? `<rect x="-6" y="172" width="76" height="12" rx="2" fill="#8d6a43" stroke="#5f452a"/>` + (l.on ? '<path d="M17 162l7 8M47 162l-7 8" stroke="#ff5a4c" stroke-width="1.6" stroke-dasharray="2.5 2"/>' : '') : ''),
   demo: { w: { VCC: '5V', GND: 'GND', OUT: 'D2' }, code: `const int eye = {OUT}, led = 13;\n\nvoid setup() {\n  pinMode(eye, INPUT);\n  pinMode(led, OUTPUT);\n}\n\nvoid loop() {\n  // LOW means that something is in front\n  digitalWrite(led, digitalRead(eye) == LOW);\n}\n` }
 };
 MOD.touch = {
-  name: 'Touch sensor', cat: 'Controls', pins: row('VCC SIG GND', 1), body: [0, .6, 4, 6.4], tags: 'ttp223 button finger capacitive', about: 'A button without moving parts. SIG is HIGH while you touch the gold pad.', pwr: ['VCC', 'GND', 2], press: 1, net: n => { n.R('VCC', 'GND', 5e4); n.out('SIG', () => n.down() ? 5 : 0, 500) },
+  name: 'Touch sensor', cat: 'Controls', pins: row('VCC SIG GND', 1), body: [0, .6, 4, 6.4], tags: 'ttp223 button finger capacitive', about: 'A button without moving parts. SIG is HIGH while you touch the gold pad.', pwr: ['VCC', 'GND', 2], press: 1, net: n => { n.R('VCC', 'GND', 5e4); n.out('SIG', () => n.down() ? n.up(5) : 0, 500) },
   mark: () => topNames('touch') + label(32, 99.5, 'TOUCH', 6), live: (p, l) => l.down ? '<circle cx="32" cy="72" r="30" fill="url(#glow-white)"/><circle cx="32" cy="72" r="17" fill="#000" opacity=".28"/>' : '', play: (p, x, y, on) => { if (on && Math.hypot(x - 2, y - 4.5) > 1.7 && !pressed.has(p.id)) return false; on ? pressed.add(p.id) : pressed.delete(p.id) },
   demo: { w: { VCC: '5V', GND: 'GND', SIG: 'D2' }, code: `const int pad = {SIG}, led = 13;\n\nvoid setup() {\n  pinMode(pad, INPUT);\n  pinMode(led, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(led, digitalRead(pad));\n}\n` }
 };
@@ -85,7 +85,7 @@ MOD.tilt = {
 MOD.fsr = {
   name: 'Pressure sensor', cat: 'Sensors', big: 0, pins: [['1', 0, 0], ['2', 1, 0]], body: [-1.3, -5.7, 2.3, -.4], tags: 'force weight fsr squeeze touch pad', about: 'The harder you press the pad, the lower its resistance.', ctl: [slider('push', 'Pressure', 0)], two: ['1', '2'], sym: 'res', swap: [['1', '2']],
   net: n => n.R('1', '2', 1e6 * Math.pow(1 / 1000, n.p.c.push / 100), { main: 1 }), live: p => p.c.push ? `<circle cx="8" cy="-62.4" r="${(8 + p.c.push * .16).toFixed(1)}" fill="${HI}" opacity="${(.2 + p.c.push / 220).toFixed(2)}"/>` : '',
-  demo: { w: { 1: 'A0', 2: 'GND' }, code: `const int pad = {1};\n\nvoid setup() {\n  Serial.begin(9600);\n  pinMode(pad, INPUT_PULLUP);  // the Uno's own resistor completes the divider\n}\n\nvoid loop() {\n  int push = 1023 - analogRead(pad);  // bigger means harder\n  Serial.println(push);\n  delay(200);\n}\n` }
+  demo: { w: { 1: 'A0', 2: 'GND' }, code: `const int pad = {1};\n\nvoid setup() {\n  Serial.begin(9600);\n  pinMode(pad, INPUT_PULLUP);  // the board's own resistor completes the divider\n}\n\nvoid loop() {\n  int push = 1023 - analogRead(pad);  // bigger means harder\n  Serial.println(push);\n  delay(200);\n}\n` }
 };
 
 /* ---------- Displays ---------- */
@@ -127,7 +127,7 @@ MOD.neo = {
 
 /* ---------- Motors and drivers ---------- */
 MOD.relay = {
-  name: 'Relay module', cat: 'Motors', pins: [...row('VCC GND IN', 3), ['NO', 2, 15], ['COM', 4, 15], ['NC', 6, 15]], body: [0, .6, 8, 14.6], tags: 'switch lamp pump high power mains', about: 'A switch that the Uno can flip, for things that need more power. IN LOW joins COM to NO. Otherwise COM is joined to NC.', pwr: ['VCC', 'GND', 4], opt: ['NO', 'COM', 'NC'], box: [['VCC', 'IN', 'GND'], ['NO', 'COM', 'NC']],
+  name: 'Relay module', cat: 'Motors', pins: [...row('VCC GND IN', 3), ['NO', 2, 15], ['COM', 4, 15], ['NC', 6, 15]], body: [0, .6, 8, 14.6], tags: 'switch lamp pump high power mains', about: 'A switch that your code can flip, for things that need more power. IN LOW joins COM to NO. Otherwise COM is joined to NC.', pwr: ['VCC', 'GND', 4], opt: ['NO', 'COM', 'NC'], box: [['VCC', 'IN', 'GND'], ['NO', 'COM', 'NC']],
   net: n => { n.R('VCC', 'GND', 5000); n.R('VCC', 'IN', 4000); const no = n.R('COM', 'NO', 0), nc = n.R('COM', 'NC', 0); n.K(() => n.on() && n.v('IN', 'GND') < 2, s => { no.g = s ? 20 : 0; nc.g = s ? 0 : 20 }) },
   mark: () => topNames('relay') + ['NO', 'COM', 'NC'].map((s, i) => label((2 + i * 2) * P, 173.5, s, 6.2)).join('') + label(16, 60, 'PWR', 5.6) + label(112, 60, 'ON', 5.6), live: (p, l) => chipLed(1, 3, 'green', l.on) + chipLed(7, 3, 'red', l.closed),
   sheets: [{ x: 1.1, y: 3.8, w: 5.8, h: 6.7, z: 6.82, k: 5, live: 1, svg: (p, l) => label(64, 84, 'RELAY', 13) + label(64, 97, 'SRD-05VDC', 7.5) + label(64, 107, '10 A 250 V AC', 6.4) + `<rect x="30" y="${l.closed ? 122 : 122}" width="68" height="19" rx="3" fill="#0d1a2c" opacity=".8"/>` + label(64, 135.5, l.closed ? 'COM to NO' : 'COM to NC', 9.5) }],
@@ -158,7 +158,7 @@ MOD.hc595 = {
   mark: p => `<g ${flip(p, 57, 24)}>${label(58, 24, '74HC595', 10.5, '#c3c7cb')}${label(58, 33.5, 'SHIFT REGISTER', 6.5, '#9ba0a5')}</g>`, pic: 'dip16'
 };
 MOD.rtc = {
-  name: 'Clock module', cat: 'Chips', pins: row('SCL SDA VCC GND', 2), body: [0, .6, 7, 13.6], tags: 'rtc real time date ds3231 ds1307 calendar', about: 'Keeps the time and date, even when the Uno is off, thanks to its coin battery.', pwr: ['VCC', 'GND', 3], i2c: 1, net: n => { n.R('VCC', 'GND', 5000); n.R('VCC', 'SDA', 4700); n.R('VCC', 'SCL', 4700) }, mark: () => topNames('rtc') + label(53, 71, 'DS3231', 6.2, '#aeb3b8') + label(84, 60, '', 6),
+  name: 'Clock module', cat: 'Chips', pins: row('SCL SDA VCC GND', 2), body: [0, .6, 7, 13.6], tags: 'rtc real time date ds3231 ds1307 calendar', about: 'Keeps the time and date, even when the board is off, thanks to its coin battery.', pwr: ['VCC', 'GND', 3], i2c: 1, net: n => { n.R('VCC', 'GND', 5000); n.R('VCC', 'SDA', 4700); n.R('VCC', 'SCL', 4700) }, mark: () => topNames('rtc') + label(53, 71, 'DS3231', 6.2, '#aeb3b8') + label(84, 60, '', 6),
   demo: { w: { VCC: '5V', GND: 'GND', SCL: 'A5', SDA: 'A4' }, code: `#include <Wire.h>\n#include <RTClib.h>\n\nRTC_DS3231 rtc;\n\nvoid two(int n) {  // always print two digits\n  if (n < 10) Serial.print("0");\n  Serial.print(n);\n}\n\nvoid setup() {\n  Serial.begin(9600);\n  if (!rtc.begin()) Serial.println("Can't find the clock. Check SDA and SCL.");\n}\n\nvoid loop() {\n  DateTime now = rtc.now();\n  Serial.print(now.year());\n  Serial.print("-");\n  two(now.month());\n  Serial.print("-");\n  two(now.day());\n  Serial.print("  ");\n  two(now.hour());\n  Serial.print(":");\n  two(now.minute());\n  Serial.print(":");\n  two(now.second());\n  Serial.println();\n  delay(1000);\n}\n` }
 };
 

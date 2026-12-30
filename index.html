@@ -43,8 +43,9 @@
     <div id="p-code" class="panel" role="tabpanel" hidden>
       <div id="codebar"><p id="cstat" role="status"></p><button id="debug" title="Go through the code one line at a time">Debug</button><button id="rerun">Run code</button></div>
       <div id="dbg" hidden><div class="row"><button data-dbg="go" title="F8">Pause</button><button data-dbg="over" title="F10. Runs this line, and stops at the next one here">Next line</button><button data-dbg="in" title="Shift+F10. Goes into the function that this line calls">Step into</button><button data-dbg="out" title="Runs to the end of this function">Step out</button></div><div id="vars" tabindex="0"></div></div>
+      <label id="which0" hidden></label>
       <div id="which1" class="seg3" role="group" aria-label="Which board" hidden></div>
-      <div id="cc" hidden><div class="seg3" role="group" aria-label="What runs the code"><button data-cc="sim" title="Works at once, with the usual libraries and the debugger">Built in</button><button data-cc="real" title="Works with every library for the Uno">Real compiler</button></div><div id="ccmore" class="row"><button data-cc="libs">Libraries</button><button data-cc="file">Open a .hex file</button><button data-cc="setup">Set up</button></div></div>
+      <div id="cc" hidden><div class="seg3" role="group" aria-label="What runs the code"><button data-cc="sim" title="Works at once, with the usual libraries and the debugger">Built in</button><button data-cc="real" title="Works with every library, on the Uno, Nano, Pro Mini and Mega">Real compiler</button></div><p id="ccno" class="mute"></p><div id="ccmore" class="row"><button data-cc="libs">Libraries</button><button data-cc="file">Open a .hex file</button><button data-cc="setup">Set up</button></div></div>
       <div id="ed"><pre id="nums" aria-hidden="true" title="Click a number to stop the code there. Or press F9"></pre><div id="edbox"><pre id="hl" aria-hidden="true"></pre><textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="Arduino sketch"></textarea></div></div>
       <div id="ser"><div class="row"><b id="sername">Serial monitor</b><span class="gap"></span><button id="plot" aria-pressed="false">Plot</button><button data-save="serial" data-as="csv">Save</button><button id="sclr">Clear</button></div><pre id="sout" tabindex="0"></pre><svg id="splot" hidden></svg><form id="sform"><input id="sin" placeholder="Send text to the Uno" aria-label="Text to send" autocomplete="off"><button>Send</button></form></div>
     </div>
@@ -63,6 +64,7 @@
 <script src="js/devices.js"></script>
 <script src="js/components.js"></script>
 <script src="js/chips.js"></script>
+<script src="js/boards.js"></script>
 <script src="js/modules3.js"></script>
 <script src="js/looks.js"></script>
 <script src="js/core.js"></script>
@@ -80,6 +82,7 @@
 <script src="js/pcb.js"></script>
 <script src="js/view3d.js"></script>
 <script src="js/tools.js"></script>
+<script src="js/pick.js"></script>
 <script src="js/edit.js"></script>
 <script src="js/instruments.js"></script>
 <script src="js/home.js"></script>

@@ -72,12 +72,12 @@ SIGNALS.hx711 = (p, x) => {
   x.hear('SCK', (lv, us) => { if (!lv || !ready && n < 25) return; if (!n) v = Math.round(84000 + p.c.g * 420 + wobble(160)); n++; if (n < 25) x.hold('DT', v >> 24 - n & 1); else if (n === 25) { x.hold('DT', 1); ready = false; next = us + 12000 } })
 };
 /* TCS3200: pulses that get faster with more light */
-SIGNALS.color = (p, x) => { const hw = x.chip.hw, key = p.id + ':OUT', me = x.mem.run = (x.mem.run || 0) + 1; let v = 0; const go = () => { if (x.mem.run !== me) return; const w = x.on() ? DEF.color.pulse(p, hw, hw.circ.f(key), v) : 0; if (w) v ^= 1; x.hold('OUT', v); x.after(w || 2000, go) }; x.hold('OUT', 0); go() };
+SIGNALS.color = (p, x) => { const hw = x.chip.hw, key = p.id + ':OUT', me = x.mem.run = (x.mem.run || 0) + 1; let v = 0; const go = () => { if (x.mem.run !== me) return; const w = x.on() ? DEF.color.pulse(p, hw, hw.circ.sig(key), v) : 0; if (w) v ^= 1; x.hold('OUT', v); x.after(w || 2000, go) }; x.hold('OUT', 0); go() };
 /* A module that sends text over a pin that isn't D0, for SoftwareSerial. A byte is a start bit, 8 bits and a stop bit, at 9600 baud */
 const softLine = (M, c) => {
   const T = 1e6 / 9600, m = M.hw.mem(c.p.id, chatty); let busy = 0, reading = false;
-  if (c.to > 0) { M.hold(c.to, 1); M.polls.push(us => { if (!M.hw.circ?.powered(c.p)) return; m.bits = m.bits || []; m.bits.push(...c.d.give(c.p, m, us)); if (us < busy || !m.bits.length) return; const b = m.bits.shift(), t0 = Math.max(us, busy); [0, ...range(8).map(i => b >> i & 1), 1].forEach((v, i) => M.after(i * T + 1, () => M.hold(c.to, v))); busy = t0 + 10 * T }) }
-  if (c.from >= 0 && c.from !== 1) M.ears[c.from].push(v => { if (v || reading || !M.hw.circ?.powered(c.p)) return; reading = true; let b = 0; for (let i = 0; i < 8; i++) M.after(T * (i + 1.5), () => { b |= M.level[c.from] << i }); M.after(T * 9.5, () => { reading = false; if (M.level[c.from]) c.d.hear?.(c.p, m, String.fromCharCode(b)) }) })
+  if (c.to >= 0 && !M.uarts.some(u => u.port.rxPin === c.to)) { M.hold(c.to, 1); M.polls.push(us => { if (!M.hw.circ?.powered(c.p)) return; m.bits = m.bits || []; m.bits.push(...c.d.give(c.p, m, us)); if (us < busy || !m.bits.length) return; const b = m.bits.shift(), t0 = Math.max(us, busy); [0, ...range(8).map(i => b >> i & 1), 1].forEach((v, i) => M.after(i * T + 1, () => M.hold(c.to, v))); busy = t0 + 10 * T }) }
+  if (c.from >= 0 && !M.hardTx(c.from)) M.ears[c.from].push(v => { if (v || reading || !M.hw.circ?.powered(c.p)) return; reading = true; let b = 0; for (let i = 0; i < 8; i++) M.after(T * (i + 1.5), () => { b |= M.level[c.from] << i }); M.after(T * 9.5, () => { reading = false; if (M.level[c.from]) c.d.hear?.(c.p, m, String.fromCharCode(b)) }) })
 };
 
 /* ---------- Displays ---------- */

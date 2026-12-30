@@ -1,16 +1,17 @@
-/* WireItUp — libraries that talk over the two buses of an Uno.
-   Wire reads and writes the registers a module describes in its bus entry (modules3.js). SPI.transfer() really moves D11, D12 and D13,
+/* WireItUp — libraries that talk over the two buses of a board.
+   Wire reads and writes the registers a module describes in its bus entry (modules3.js). SPI.transfer() really moves the pins of the bus,
    so it works with any chip that is wired to them. */
 'use strict';
 /* ---------- I2C ---------- */
 const onBus = (M, a) => {
   const h = M.hw, c = h.circ; if (!c) return null; h.sync();
-  for (const p of S.parts) { const b = DEF[p.t].bus; if (!b) continue; const hi = k => (c.at(p.id + ':' + k) ?? 0) - (c.at(p.id + ':' + DEF[p.t].pwr[1]) ?? 0) > 1.5; if (b.a(p, hi) !== a || !c.powered(p) || h.net(18) !== c.f(p.id + ':SDA') || h.net(19) !== c.f(p.id + ':SCL')) continue; const m = h.mem(p.id, DEF[p.t].make || (() => ({}))); return b.ready && !b.ready(p, m, M.us) ? null : { p, b, m, hi } } return null;
+  for (const p of S.parts) { const b = DEF[p.t].bus; if (!b) continue; const hi = k => (c.at(p.id + ':' + k) ?? 0) - (c.at(p.id + ':' + DEF[p.t].pwr[1]) ?? 0) > 1.5; if (b.a(p, hi) !== a || !c.powered(p) || h.net(h.m.sda) !== c.sig(p.id + ':SDA') || h.net(h.m.scl) !== c.sig(p.id + ':SCL')) continue; const m = h.mem(p.id, DEF[p.t].make || (() => ({}))); return b.ready && !b.ready(p, m, M.us) ? null : { p, b, m, hi } } return null;
 };
 /* Another board on the same two wires that called Wire.begin(address) */
-const busBoard = (M, a) => { const h = M.hw; return h.circ && h.mates.find(b => b.M.wire?.addr === a && b.net(18) === h.net(18) && b.net(19) === h.net(19)) || null };
+const busBoard = (M, a) => { const h = M.hw; return h.circ && h.mates.find(b => b.M.wire?.addr === a && b.net(b.m.sda) === h.net(h.m.sda) && b.net(b.m.scl) === h.net(h.m.scl)) || null };
+const ownBus = M => { M.hw.own(M.hw.m.sda); M.hw.own(M.hw.m.scl) };
 /* Sends bytes to an address. The answer is 0 when a module said yes, and 2 when nobody did */
-const busSend = (M, a, bytes) => { M.us += 90 * (bytes.length + 1) + 20; for (const n of [18, 19]) M.hw.own(n); if (!M.hw.circ) return 0; const d = onBus(M, a); if (!d) { const b = busBoard(M, a), w = b?.M.wire; if (w?.got && bytes.length && b.M.pend.length < 8) { w.rx = bytes.slice(); b.M.pend.push({ f: w.got, v: [bytes.length] }) } return b ? 0 : 2 } if (bytes.length) d.b.put(d.p, d.m, bytes, M.us, d.hi); return 0 };
+const busSend = (M, a, bytes) => { M.us += 90 * (bytes.length + 1) + 20; ownBus(M); if (!M.hw.circ) return 0; const d = onBus(M, a); if (!d) { const b = busBoard(M, a), w = b?.M.wire; if (w?.got && bytes.length && b.M.pend.length < 8) { w.rx = bytes.slice(); b.M.pend.push({ f: w.got, v: [bytes.length] }) } return b ? 0 : 2 } if (bytes.length) d.b.put(d.p, d.m, bytes, M.us, d.hi); return 0 };
 const busRead = (M, a, n) => { M.us += 90 * (n + 1) + 20; if (!M.hw.circ) return Array(n).fill(0); const d = onBus(M, a); if (!d) { const b = busBoard(M, a), w = b?.M.wire; if (!b) return []; w.tx = []; if (w.asked) inBoard(b.id, () => b.M.now(w.asked)); const out = w.tx.slice(0, n); w.tx = []; while (out.length < n) out.push(255); return out } return d ? range(n).map(() => d.b.get(d.p, d.m, M.us) & 255) : [] };
 const wireOf = M => M.wire || (M.wire = { to: 0, tx: [], rx: [] }), textBytes = s => [...s].map(c => c.charCodeAt(0) & 255);
 LIB.Wire_ = {
@@ -25,7 +26,7 @@ LIB.Wire_ = {
 Object.assign(LIBS, { 'BH1750.h': 'BH1750', 'VL53L0X.h': 'VL53L0X', 'Adafruit_VL53L0X.h': 'Adafruit_VL53L0X', 'Adafruit_MCP4725.h': 'Adafruit_MCP4725', 'Adafruit_MCP3008.h': 'Adafruit_MCP3008', 'RF24.h': 'RF24', 'nRF24L01.h': 0, 'EEPROM.h': 'EEPROM_' });
 Object.assign(CONST, { RF24_PA_MIN: 0, RF24_PA_LOW: 1, RF24_PA_HIGH: 2, RF24_PA_MAX: 3, RF24_1MBPS: 0, RF24_2MBPS: 1, RF24_250KBPS: 2, SPI_MODE0: 0, SPI_MODE1: 4, SPI_MODE2: 8, SPI_MODE3: 12, SPI_CLOCK_DIV2: 4, SPI_CLOCK_DIV4: 0, SPI_CLOCK_DIV8: 5, SPI_CLOCK_DIV16: 1, SS: 10, MOSI: 11, MISO: 12, SCK: 13, 'BH1750::CONTINUOUS_HIGH_RES_MODE': 16, 'BH1750::ONE_TIME_HIGH_RES_MODE': 32 });
 GLOBALS.EEPROM = 'EEPROM.h';
-const theOne = (M, t) => S.parts.find(p => p.t === t && M.hw.wired(t, { SDA: 18, SCL: 19 }) === p), awake = t => M => { M.hw.own(18); M.hw.own(19); return M.hw.i2c(t) ? 1 : 0 };
+const theOne = (M, t) => S.parts.find(p => p.t === t && M.hw.wired(t, M.hw.bus) === p), awake = t => M => { ownBus(M); return M.hw.i2c(t) ? 1 : 0 };
 LIB.BH1750 = { need: 0, args: few(1), make: () => ({}), m: { begin: optional(n2('bool', awake('bh1750'), 'any', 'any', 'any')), configure: n2('bool', () => 1, 'any'), measurementReady: optional(n2('bool', () => 1, 'any')), readLightLevel: optional(n2('f', M => { M.us += 500; const p = theOne(M, 'bh1750'); return p ? Math.round(p.c.lux * 1.2) / 1.2 : -1 }, 'any')) } };
 const farMM = (M, us) => { M.us += us; const p = theOne(M, 'vl53'); return p ? p.c.mm >= 2000 ? 8190 : Math.round(p.c.mm + jitter(4)) : 65535 };
 LIB.VL53L0X = { need: 0, make: () => ({}), m: { init: optional(n2('bool', awake('vl53'), 'any')), setTimeout: noop('u16'), setMeasurementTimingBudget: n2('bool', () => 1, 'u32'), startContinuous: optional(noop('u32')), stopContinuous: noop(), timeoutOccurred: n2('bool', M => theOne(M, 'vl53') || !M.hw.circ ? 0 : 1), readRangeSingleMillimeters: n2('u16', M => farMM(M, 33000)), readRangeContinuousMillimeters: n2('u16', M => farMM(M, 33000)) } };
@@ -34,23 +35,23 @@ LIB.Adafruit_VL53L0X = { need: 0, make: () => ({}), m: { begin: optional(n2('boo
 LIB.Adafruit_MCP4725 = { need: 0, make: () => ({ a: 0x60 }), m: { begin: optional(n2('bool', (M, o, a = 0x62) => { o.a = a; return busSend(M, a, []) ? 0 : 1 }, 'u8', 'any')), setVoltage: atLeast(2, n2('bool', (M, o, v, keep) => { M.hw.sync(); return busSend(M, o.a, [v >> 8 & 15, v & 255]) ? 0 : 1 }, 'u16', 'any', 'any')) } };
 
 /* ---------- SPI ---------- */
-/* The Uno's SPI hardware is much faster than digitalWrite(), so each change takes half a microsecond */
+/* The SPI hardware of a board is much faster than digitalWrite(), so each change takes half a microsecond */
 const quick = (M, n, v) => { M.us -= 3.5; M.hw.write(n, v) }, glance = (M, n) => { if (!M.hw.circ) return 0; M.us -= 3.5; return M.hw.read(n) };
-const spiByte = (M, v, lsb) => { let r = 0; for (let i = 0; i < 8; i++) { const k = lsb ? i : 7 - i; quick(M, 11, v >> k & 1); quick(M, 13, 1); r |= glance(M, 12) << k; quick(M, 13, 0) } return r };
+const spiByte = (M, v, lsb) => { const [out, inp, clk] = M.hw.m.spi; let r = 0; for (let i = 0; i < 8; i++) { const k = lsb ? i : 7 - i; quick(M, out, v >> k & 1); quick(M, clk, 1); r |= glance(M, inp) << k; quick(M, clk, 0) } return r };
 Object.assign(LIB.SPI_.m, {
-  begin: V0(M => { for (const p of [10, 11, 13]) M.hw.pinMode(p, 1) }), setBitOrder: V0((M, o, b) => { M.lsb = !b }, 'u8'), setDataMode: noop('u8'), transfer16: n2('u16', (M, o, v) => spiByte(M, v >> 8, M.lsb) << 8 | spiByte(M, v & 255, M.lsb), 'u16'),
+  begin: V0(M => { const [a, , b, c] = M.hw.m.spi; for (const p of [c, a, b]) if (M.hw.m.io[p]) M.hw.pinMode(p, 1) }), setBitOrder: V0((M, o, b) => { M.lsb = !b }, 'u8'), setDataMode: noop('u8'), transfer16: n2('u16', (M, o, v) => spiByte(M, v >> 8, M.lsb) << 8 | spiByte(M, v & 255, M.lsb), 'u16'),
   transfer: { t: 'u8', any: 1, f: (M, o, x, n) => { if (typeof x === 'number') return spiByte(M, x & 255, M.lsb); const a = x.o || x, k = x.k || 0; for (let i = 0; i < n; i++) a[k + i] = spiByte(M, a[k + i] & 255, M.lsb); return 0 } }
 });
 CONST.SPISettings = 0;
 LIB.Adafruit_MCP3008 = {
-  need: 0, make: () => ({ sck: 13, mosi: 11, miso: 12, cs: 10 }), m: {
+  need: 0, make: M => { const [mosi, miso, sck, cs] = M.hw.m.spi; return { sck, mosi, miso, cs } }, m: {
     begin: optional(n2('bool', (M, o, a, b, c, d) => { if (d !== undefined) Object.assign(o, { sck: a, mosi: b, miso: c, cs: d }); else if (a !== undefined) o.cs = a; for (const p of [o.sck, o.mosi, o.cs]) M.hw.pinMode(p, 1); M.hw.pinMode(o.miso, 0); M.hw.write(o.cs, 1); return 1 }, 'u8', 'u8', 'u8', 'u8')),
     readADC: n2('i16', (M, o, ch) => { const h = M.hw; h.write(o.cs, 0); let r = 0; const v = 0x18 | ch & 7; for (let i = 0; i < 17; i++) { quick(M, o.mosi, i < 5 ? v >> 4 - i & 1 : 0); quick(M, o.sck, 1); if (i > 6) r = r << 1 | glance(M, o.miso); quick(M, o.sck, 0) } h.write(o.cs, 1); return r }, 'u8')
   }
 };
 
 /* ---------- The radio. Its partner is the panel on the module ---------- */
-const radioOf = (M, o) => M.hw.circ ? M.hw.wired('nrf', { CE: o.ce, CSN: o.csn, SCK: 13, MOSI: 11, MISO: 12 }) : null, inbox = (M, o) => { const p = radioOf(M, o); return p && o.on ? M.hw.mem(p.id, chatty) : null };
+const radioOf = (M, o) => M.hw.circ ? M.hw.wired('nrf', { CE: o.ce, CSN: o.csn, ...M.hw.fastBus }) : null, inbox = (M, o) => { const p = radioOf(M, o); return p && o.on ? M.hw.mem(p.id, chatty) : null };
 const packet = x => { const v = deref(x); if (typeof v === 'number') return String(+v.toFixed(3)); if (typeof v === 'string') return v; if (Array.isArray(v)) return v.every(c => c === 0 || (c > 8 && c < 127)) ? arrStr(v) : v.join(' '); return Object.values(v || {}).map(q => packet(q)).join(' ') };
 /* Radios on other boards hear a message when they listen to the same address on the same channel */
 const pipeKey = a => typeof a === 'number' ? String(a) : (typeof a === 'string' ? textBytes(a) : arr(a)).slice(0, 5).join('.');
@@ -66,8 +67,8 @@ LIB.RF24 = {
   }
 };
 
-/* ---------- The Uno's own memory: 1024 bytes that stay when the power goes off, until the page closes ---------- */
-const UNOMEM = new Map(), cells = M => { const id = uno()?.id || '-'; return UNOMEM.get(id) || UNOMEM.set(id, Array(1024).fill(255)).get(id) }, cellOK = (M, i) => { if (!(i >= 0 && i < 1024)) throw new SketchError(M.line, 'The EEPROM of an Uno has 1024 places, 0 to 1023.'); return i };
-LIB.EEPROM_ = { m: { begin: noop(), length: n2('u16', () => 1024), read: n2('u8', (M, o, i) => cells(M)[cellOK(M, i)], 'i16'), write: V0((M, o, i, v) => { M.us += 3300; if (M.hw.circ) cells(M)[cellOK(M, i)] = v }, 'i16', 'u8'), update: V0((M, o, i, v) => { const c = cells(M); cellOK(M, i); if (c[i] !== v && M.hw.circ) { M.us += 3300; c[i] = v } }, 'i16', 'u8') } };
+/* ---------- A board's own memory: bytes that stay when the power goes off, until the page closes ---------- */
+const UNOMEM = new Map(), cells = M => { const id = uno()?.id || '-', n = M.hw.m.eeprom, a = UNOMEM.get(id); return a?.length === n ? a : UNOMEM.set(id, Array(n).fill(255)).get(id) }, cellOK = (M, i) => { const n = M.hw.m.eeprom; if (!(i >= 0 && i < n)) throw new SketchError(M.line, `The EEPROM of the ${M.hw.name} has ${n} places, 0 to ${n - 1}.`); return i };
+LIB.EEPROM_ = { m: { begin: optional(noop('u16')), commit: n2('bool', () => 1), end: noop(), length: n2('u16', M => M.hw.m.eeprom), read: n2('u8', (M, o, i) => cells(M)[cellOK(M, i)], 'i16'), write: V0((M, o, i, v) => { M.us += 3300; if (M.hw.circ) cells(M)[cellOK(M, i)] = v }, 'i16', 'u8'), update: V0((M, o, i, v) => { const c = cells(M); cellOK(M, i); if (c[i] !== v && M.hw.circ) { M.us += 3300; c[i] = v } }, 'i16', 'u8') } };
 /* put() and get() keep whole values. They are stored beside the bytes, at the address given */
 const unoVals = new Map(); LIB.EEPROM_.m.put = V0((M, o, i, x) => { M.us += 6600; cellOK(M, i); if (M.hw.circ) unoVals.set((uno()?.id || '-') + i, structuredClone(deref(x))) }, 'i16', 'any'); LIB.EEPROM_.m.get = V0((M, o, i, x) => { const v = unoVals.get((uno()?.id || '-') + cellOK(M, i)); if (v !== undefined) put(x, structuredClone(v)) }, 'i16', 'any'); LIB.EEPROM_.m.put.ref = LIB.EEPROM_.m.get.ref = 1;

@@ -6,8 +6,8 @@
 const HELPER = 'http://127.0.0.1:8437', RELEASES = 'https://github.com/markwlsn/wire-it-up/releases/latest/download/wireitup-helper-', HELPKEY = 'wireitup-helper';
 const helper = { get key() { return store.get(HELPKEY) || '' }, on: false, busy: false };
 /* off: the program is kept, but the board uses the built-in simulator again */
-const builtOf = (id = uno()?.id) => { const q = id && S.built?.[id]; return q && !q.off ? q : null }, textSum = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = Math.imul(h, 33) ^ s.charCodeAt(i); return h >>> 0 };
-const packBin = (b, n) => { let s = ''; for (let i = 0; i < n; i += 4096) s += String.fromCharCode(...b.subarray(i, Math.min(n, i + 4096))); return btoa(s) }, openBin = q => { const s = atob(q.bin), bytes = new Uint8Array(32768).fill(255); for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i); return { bytes, size: s.length } };
+const builtOf = (id = uno()?.id) => { const q = id && S.built?.[id]; return q && !q.off && mcuOf(part(id)).real ? q : null }, textSum = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = Math.imul(h, 33) ^ s.charCodeAt(i); return h >>> 0 };
+const packBin = (b, n) => { let s = ''; for (let i = 0; i < n; i += 4096) s += String.fromCharCode(...b.subarray(i, Math.min(n, i + 4096))); return btoa(s) }, openBin = (q, m) => { const s = atob(q.bin), bytes = new Uint8Array(coreOf(m).flash).fill(255); for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i); return { bytes, size: s.length } };
 /* Is there no program yet, or one that was made from other code? */
 const isStale = id => { const q = builtOf(id); return !!q && (!q.bin || (!q.file && q.of !== textSum(codeOf(id)))) };
 function setBuilt(id, q) { const all = { ...S.built }; if (q) all[id] = q; else delete all[id]; S.built = Object.keys(all).length ? all : undefined; errLine = 0; testCode(); compilerBar(); check(); showNotes(); learn(); save() }
@@ -20,12 +20,12 @@ const chipReady = () => typeof avr8js !== 'undefined', chipSeen = new Map();
 /* Which pins a compiled sketch uses. Before there is a program, the built-in simulator reads the code, if it can. blind: nobody knows yet */
 function chipInfo(id) {
   const q = builtOf(id), none = { outs: new Set(), used: new Set(), blind: true }; if (!q?.bin) { const g = inBoard(id, () => inspectSketch(codeOf(id) || BLANK)); return g.error ? none : g } if (!chipReady()) { loadChip().then(() => { testCode(); check(); showNotes(); learn() }, () => { }); return none }
-  let r = chipSeen.get(q.bin); if (!r) { if (chipSeen.size > 8) chipSeen.clear(); r = inBoard(id, () => inspectChip(openBin(q))); chipSeen.set(q.bin, r) } return r;
+  let r = chipSeen.get(q.bin); if (!r) { if (chipSeen.size > 8) chipSeen.clear(); r = inBoard(id, () => inspectChip(openBin(q, mcuOf(part(id))))); chipSeen.set(q.bin, r) } return r;
 }
 /* Takes the place of testCode() for a board that runs a compiled sketch */
 function builtTest() {
   const id = uno().id, q = builtOf(id), say = (t, c = 'ok') => { $('cstat').className = c; $('cstat').textContent = t }; codeInfo = chipInfo(id); if (helper.busy) return; paintCode(); const pc = (n, of) => Math.max(1, Math.round(n / of * 100));
-  if (!q.bin) say(helper.key ? 'Not compiled yet. Press Run code.' : 'Not compiled yet. Press Set up, or open a .hex file.', 'mute'); else if (q.file) say(`Runs ${q.file}. The code below isn’t used.`); else if (isStale(id)) say(helper.key ? 'Changed. Press Run code to compile and use it.' : 'Changed. The board still runs the program from before.', 'mute'); else say(`Compiled. It fills ${pc(q.size, ROOM)}% of the ${boardName(id)}${q.ram ? ` and ${pc(q.ram, SRAM)}% of its memory` : ''}.`);
+  if (!q.bin) say(helper.key ? 'Not compiled yet. Press Run code.' : 'Not compiled yet. Press Set up, or open a .hex file.', 'mute'); else if (q.file) say(`Runs ${q.file}. The code below isn’t used.`); else if (isStale(id)) say(helper.key ? 'Changed. Press Run code to compile and use it.' : 'Changed. The board still runs the program from before.', 'mute'); else say(`Compiled. It fills ${pc(q.size, mcuOf(part(id)).rom)}% of the ${boardName(id)}${q.ram ? ` and ${pc(q.ram, mcuOf(part(id)).ram)}% of its memory` : ''}.`);
 }
 /* Called by start(). Gives true when it has to wait for the emulator or the compiler, which then start again by themselves */
 function waitForChip(dbg) {
@@ -40,12 +40,12 @@ async function askHelper(path, body) {
 }
 const rest1 = ms => new Promise(r => setTimeout(r, ms));
 /* Waits until the helper has its compiler. The first time, it has to download it */
-async function helperReady(say) { for (; ;) { const h = await askHelper('/hello'); if (h.ready) return; if (/^Setting up didn/.test(h.doing || '')) throw new Error(h.doing); say(h.doing || 'The helper is getting ready…'); await rest1(1200) } }
+async function helperReady(say) { for (; ;) { const h = await askHelper('/hello'); helper.version = h.version; if (h.ready) return; if (/^Setting up didn/.test(h.doing || '')) throw new Error(h.doing); say(h.doing || 'The helper is getting ready…'); await rest1(1200) } }
 async function build(id) {
   const code = codeOf(id), say = (t, c = 'mute') => { $('cstat').className = c; $('cstat').textContent = t }, off = on => { helper.busy = on; for (const k of ['run', 'rerun']) $(k).disabled = on }; if (helper.busy) return false; off(true); errLine = 0; paintCode(); say('Compiling…');
   try {
-    await helperReady(say); say('Compiling…'); const r = await askHelper('/compile', { code, board: part(id)?.t === 'nano' ? 'nano' : 'uno' }); off(false); if (!part(id) || !builtOf(id)) return false;
-    if (r.ok) { const h = readHex(r.hex); setBuilt(id, { bin: packBin(h.bytes, h.size), size: r.flash || h.size, ram: r.ram || 0, of: textSum(code) }); return codeOf(id) === code }
+    await helperReady(say); if (/^(mega|mini)$/.test(mcuOf(part(id)).real) && helper.version === '1.0.0') throw new Error('Your helper is older than this board. Download the new one under Set up.'); say('Compiling…'); const r = await askHelper('/compile', { code, board: mcuOf(part(id)).real }); off(false); if (!part(id) || !builtOf(id)) return false;
+    if (r.ok) { const h = readHex(r.hex, mcuOf(part(id))); setBuilt(id, { bin: packBin(h.bytes, h.size), size: r.flash || h.size, ram: r.ram || 0, of: textSum(code) }); return codeOf(id) === code }
     const p = r.problems?.[0]; if (p) { const n = r.problems.length - 1; showError({ line: Math.max(1, p.line), message: `${p.text}${n ? ` (and ${n} more)` : ''}` }) } else say(r.said || 'The compiler stopped without a reason.', 'bad'); if (r.missing) libraryWindow(r.missing); return false;
   } catch (e) { off(false); say(e.message, 'bad'); if (!helper.on) helperWindow(e.message); return false } finally { off(false); compilerBar() }
 }
@@ -53,20 +53,20 @@ async function build(id) {
 function connectHelper(key) { if (!/^[0-9a-f]{32}$/.test(key)) return; store.set(HELPKEY, key); toast('The helper is connected. In a project, choose Real compiler above the code.', 8000) }
 
 /* ---------- The bar above the code, and its windows ---------- */
-function compilerBar() { const u = uno(), q = builtOf(); $('cc').hidden = !u; for (const b of $('cc').querySelectorAll('[data-cc=sim],[data-cc=real]')) b.setAttribute('aria-pressed', (b.dataset.cc === 'real') === !!q); $('ccmore').hidden = !q; $('ccmore').querySelector('[data-cc=libs]').hidden = !helper.key; $('debug').hidden = !!q || !!(sim.on && sim.sk?.dbg) }
+function compilerBar() { const u = uno(), q = builtOf(); $('cc').hidden = !u; for (const b of $('cc').querySelectorAll('[data-cc=sim],[data-cc=real]')) b.setAttribute('aria-pressed', (b.dataset.cc === 'real') === !!q); $('ccno').textContent = u && !mcuOf(u).real ? `The ${BOARDS[u.t].short} runs with Built in. Real compiler works for the Uno, Nano, Pro Mini and Mega.` : ''; $('cc').querySelector('[data-cc=real]').disabled = !u || !mcuOf(u).real; $('ccmore').hidden = !q; $('ccmore').querySelector('[data-cc=libs]').hidden = !helper.key; $('debug').hidden = !!q || !!(sim.on && sim.sk?.dbg) }
 const SYSTEMS = { windows: ['Windows', 'windows.exe'], mac: ['Mac with an Apple chip', 'mac-apple.zip'], macintel: ['Mac with an Intel chip', 'mac-intel.zip'], linux: ['Linux', 'linux.tar.gz'] }, mySystem = () => { const s = (navigator.userAgentData?.platform || navigator.platform || '') + navigator.userAgent; return /android|iphone|ipad/i.test(s) ? '' : /win/i.test(s) ? 'windows' : /mac/i.test(s) ? 'mac' : /linux|x11/i.test(s) ? 'linux' : '' };
 /* Is there a release of the helper to download? Asked when the window opens, until the answer is yes */
 let helperOut = false; const lookForHelper = async () => { if (helperOut) return; try { helperOut = (await fetch('https://api.github.com/repos/markwlsn/wire-it-up/releases/latest')).status !== 404 } catch { helperOut = true } if (!helperOut && $('gethelp')) $('gethelp').innerHTML = '<p>The download isn’t ready yet. Use the Arduino IDE for now, as below.</p>' };
 function helperWindow(why = '') {
   const me = mySystem(), link = (k, go) => `<a class="btn${go ? ' go' : ''}" href="${RELEASES + SYSTEMS[k][1]}">${go ? 'Download for ' + SYSTEMS[k][0] : SYSTEMS[k][0]}</a>`, small = matchMedia('(pointer:coarse)').matches && !me; $('dlg').setAttribute('aria-label', 'Use any Arduino library');
-  $('dlg').innerHTML = `<h2>Use any Arduino library</h2><p>The real Arduino compiler turns your sketch into a program, and WireItUp runs that program on a simulated ATmega328P, the chip on an Uno. So every library that works on an Uno works here.</p>
+  $('dlg').innerHTML = `<h2>Use any Arduino library</h2><p>The real Arduino compiler turns your sketch into a program, and WireItUp runs that program on a simulated copy of the chip on your board. So every library that works on a real one works here. This is for the Uno, the Nano, the Pro Mini and the Mega.</p>
   <h3>Compile here</h3>${small ? '<p>This needs a computer. On a phone or tablet, open a .hex file instead.</p>' : ''}<div id="gethelp"><ol><li>Download the WireItUp helper. It’s free, and runs on your own computer.</li><li>Open it and keep its window open. The first time, it also downloads the compiler from Arduino.</li><li>It opens WireItUp and connects by itself. If your browser asks to reach apps on this device, allow it.</li></ol>
   <div class="row">${me ? link(me, 1) : ''}${Object.keys(SYSTEMS).filter(k => k !== me).map(k => link(k)).join('')}</div></div><div class="row"><button data-cc="check">Check the connection</button><span id="ccsay" role="status" class="${why ? 'bad' : 'mute'}">${esc(why)}</span></div>
   <p class="mute">The helper isn’t signed, so Windows and macOS warn that they don’t know it. You can read <a href="https://github.com/markwlsn/wire-it-up/tree/main/helper" target="_blank" rel="noopener">its source code</a> first.</p>
   <h3>Or use the Arduino IDE</h3><p>There, choose Sketch, then Export Compiled Binary. Open the file that ends in .ino.hex here.</p><div class="row"><button data-cc="file">Open a .hex file</button><span class="gap"></span><button data-act="close">Close</button></div>`; lookForHelper(); if (!$('dlg').open) $('dlg').showModal();
 }
 function pickHex() {
-  const i = document.createElement('input'); i.type = 'file'; i.accept = '.hex'; i.onchange = async () => { const f = i.files[0]; if (!f) return; try { const h = readHex(await f.text()), name = f.name.replace(/[^\w .()+-]/g, '').slice(0, 60) || 'program.hex'; if (!uno()) return toast('Add an Uno board first.'); $('dlg').close(); stop(); setBuilt(uno().id, { bin: packBin(h.bytes, h.size), size: h.size, ram: 0, of: 0, file: name }); setTab('code'); toast(`${name} is on the ${boardName(uno().id)}. Power on to run it.`) } catch (e) { toast(e.message, 7000) } }; i.click();
+  const i = document.createElement('input'); i.type = 'file'; i.accept = '.hex'; i.onchange = async () => { const f = i.files[0]; if (!f) return; try { if (!uno()) return toast('Add a board first.'); const h = readHex(await f.text(), mcuOf(uno())), name = f.name.replace(/[^\w .()+-]/g, '').slice(0, 60) || 'program.hex'; $('dlg').close(); stop(); setBuilt(uno().id, { bin: packBin(h.bytes, h.size), size: h.size, ram: 0, of: 0, file: name }); setTab('code'); toast(`${name} is on the ${boardName(uno().id)}. Power on to run it.`) } catch (e) { toast(e.message, 7000) } }; i.click();
 }
 /* Finds, adds and removes libraries. want: a missing header, or nothing to see what is installed */
 let libs1 = [], libJob = 0;

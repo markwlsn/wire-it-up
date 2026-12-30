@@ -1,6 +1,6 @@
 /* Loads the simulator outside the browser, for the tests. Usage: const { run } = require('./load') */
 const fs = require('fs'), vm = require('vm'), path = require('path'), ROOT = path.join(__dirname, '..');
-const FILES = ['parts', 'modules', 'modules2', 'devices', 'components', 'chips', 'modules3', 'core', 'engine', 'arduino', 'libs', 'wire', 'avr8js', 'chip', 'signals', 'layouts', 'labs', 'own', 'real'].filter(f => fs.existsSync(`${ROOT}/js/${f}.js`));
+const FILES = ['parts', 'modules', 'modules2', 'devices', 'components', 'chips', 'boards', 'modules3', 'core', 'engine', 'arduino', 'libs', 'wire', 'avr8js', 'chip', 'signals', 'layouts', 'labs', 'own', 'real'].filter(f => fs.existsSync(`${ROOT}/js/${f}.js`));
 const ctx = vm.createContext({ console, performance, structuredClone, TextDecoder, Math, Set, Map, process, document: { getElementById: () => null } });
 const helpers = `
 let failed = 0, passed = 0;
@@ -19,7 +19,7 @@ function hz(T, Y) { let hi = -1e9, lo = 1e9; for (const y of Y) { hi = Math.max(
 /* Run a sketch on the Uno in S for ms. each(M, circuit, t) is called every step. Gives the text it printed */
 function sketch(src, ms, each, step = 2000) { const b = new Board(); let M; try { M = new Sketch(src, b); b.M = M; const c = b.circ = new Circuit({ press: pressed, pins: b.p, board: b }); b.link(); for (let t = step; t <= ms * 1000; t += step) { M.run(t); b.tick(); c.advance(t); c.settle(); each?.(M, c, t) } return { out: M.out, M, b, c } } catch (e) { if (!(e instanceof SketchError)) throw e; return { out: 'ERR ' + e.line + ': ' + e.message, M, b } } }
 /* The same for a compiled sketch, given as the text of its .hex file */
-function flash(hex, ms, each, step = 2000) { const b = new Board(), M = b.M = new Chip(readHex(hex), b), c = b.circ = new Circuit({ press: pressed, pins: b.p, board: b }); b.link(); for (let t = step; t <= ms * 1000; t += step) { M.run(t); b.tick(); b.circ.advance(t); b.circ.settle(); each?.(M, b.circ, t, b) } return { out: M.out, M, b, c: b.circ } }
+function flash(hex, ms, each, step = 2000) { const b = new Board(), M = b.M = new Chip(readHex(hex, b.m), b), c = b.circ = new Circuit({ press: pressed, pins: b.p, board: b }); b.link(); for (let t = step; t <= ms * 1000; t += step) { M.run(t); b.tick(); b.circ.advance(t); b.circ.settle(); each?.(M, b.circ, t, b) } return { out: M.out, M, b, c: b.circ } }
 const say = (ok, name, got) => { ok ? passed++ : failed++; console.log((ok ? 'ok   ' : 'FAIL ') + name + '  ' + got) };
 const near = (name, got, want, pct = 2) => say(Math.abs(got - want) <= Math.abs(want) * pct / 100, name, \`got \${+got?.toPrecision?.(5)}, expected \${+want.toPrecision(5)} ±\${pct}%\`);
 const within = (name, got, lo, hi) => say(got >= lo && got <= hi, name, \`got \${+got?.toPrecision?.(5)}, expected \${lo} to \${hi}\`);

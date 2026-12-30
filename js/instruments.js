@@ -37,7 +37,7 @@ function sweepPaint(box, fresh = true) {
 /* ---------- I-V curve ---------- */
 /* What to sweep: src and part are ids, step changes a second supply once per curve */
 let curveSet = { src: null, id: null, lo: 0, hi: 12, step: null }, curveAt = null, curveNow = null;
-const supplies = () => S.parts.filter(p => DEF[p.t].source || p.t === 'bat'), traced = () => S.parts.filter(p => !DEF[p.t].source && !['bat', 'bb', 'uno', 'nano'].includes(p.t) && DEF[p.t].cat !== 'Chips' && (DEF[p.t].reads || !DEF[p.t].mod)), nameOf = p => refs()[p.id] + ' ' + DEF[p.t].name;
+const supplies = () => S.parts.filter(p => DEF[p.t].source || p.t === 'bat'), traced = () => S.parts.filter(p => !DEF[p.t].source && !['bat', 'bb'].includes(p.t) && !DEF[p.t].brain && DEF[p.t].cat !== 'Chips' && (DEF[p.t].reads || !DEF[p.t].mod)), nameOf = p => refs()[p.id] + ' ' + DEF[p.t].name;
 function curveData() {
   const c = curveSet, a = supplies(), b = traced(); if (!a.length) return { note: 'Add a lab power supply' }; if (!b.length) return { note: 'Add a part to test' }; if (!part(c.src) || !a.includes(part(c.src))) c.src = (a.find(p => p.t === 'lab') || a[0]).id; if (!part(c.id) || !b.includes(part(c.id))) c.id = (b.find(p => DEF[p.t].cat === 'Transistors') || b[0]).id; if (c.step && !part(c.step.id)) c.step = null;
   const runs = (c.step ? c.step.v : [null]).map(v => { let d = null; try { d = curve(c.src, c.id, c.lo, c.hi, 161, undefined, v === null ? null : { [c.step.id]: v }) } catch { } return { v, d } }).filter(q => q.d && q.d.every(x => x.every(Number.isFinite))); return runs.length ? { runs } : { note: 'This part isn’t in the circuit yet' };

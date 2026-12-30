@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	version = "1.0.0"
+	version = "1.1.0"
 	port    = "8437"
 	home    = "https://wire-it-up.wrio-byte.workers.dev"
 )
