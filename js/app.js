@@ -492,3 +492,4 @@ async function boot(d) {
 }
 hotLoad?.snapshot?.(() => ({ s: full(), proj: proj && { ...proj, seen: null } })); hotLoad?.ready ? hotLoad.ready(boot) : boot(hotLoad?.data);
 let sized = [0, 0]; const ro = new ResizeObserver(() => { const w = $('stage').clientWidth, h = $('stage').clientHeight; if (page === 'd3') { sized = [w, h]; View3D.resize(); return } if (Math.abs(w - sized[0]) > 1 || Math.abs(h - sized[1]) > 50 || page !== 'build') { sized = [w, h]; fit(true) } }); ro.observe($('stage'));
+window.started = true; // index.html looks at this

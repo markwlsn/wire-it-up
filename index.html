@@ -91,5 +91,13 @@
 <script src="js/compiler.js"></script>
 <script src="js/real.js"></script>
 <script src="js/app.js"></script>
+<script>
+/* While the site is being updated, a browser can get some old and some new files, and then nothing starts.
+   This loads the page again, up to three times. started is set on the last line of app.js */
+(() => {
+  let n = 0; try { if (window.started) return sessionStorage.removeItem('wireitup-again'); n = +sessionStorage.getItem('wireitup-again') || 0; sessionStorage.setItem('wireitup-again', n + 1) } catch { if (window.started) return; n = 3 }
+  if (n < 3) setTimeout(() => location.reload(), 3000); else document.body.insertAdjacentHTML('afterbegin', '<p style="margin:0;padding:14px 18px" role="alert">WireItUp didn’t start. It may be getting an update, so load the page again in a minute. Your saved projects are safe.</p>');
+})();
+</script>
 </body>
 </html>
