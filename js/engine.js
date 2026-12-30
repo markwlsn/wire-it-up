@@ -59,7 +59,7 @@ class Circuit {
     }
     /* Every board has its own pins and supply. They share 0 V, as when they are plugged into the same computer */
     const all = boards(), first = uno(); this.g = []; this.io = []; this.nodes = {}; this.v5 = [];
-    if (all.length > 1) { const seen = new Map(); for (const u of all) for (const [k] of DEF[u.t].pins) if (/^[AD]\d/.test(k)) { const r = f(u.id + ':' + k), w = seen.get(r); if (w && w !== u.id) node(u.id + ':' + k); seen.set(r, u.id) } } // wires that only join two boards
+    { const seen = new Set(); for (const u of all) for (const [k] of DEF[u.t].pins) if (/^[AD]\d/.test(k)) { const r = f(u.id + ':' + k); if (seen.has(r)) node(r); seen.add(r) } } // wires that only join pins of boards
     for (const u of all) {
       const s = (k, v, g) => { const e = { key: u.id + ':' + k, n: node(u.id + ':' + k), v, g, I: 0, sI: 0 }; this.g.push(e); return e };
       s('GND1', 0, 1e5); this.v5.push(s('5V', 5, 1e4)); s('3V3', 3.3, 1e4);

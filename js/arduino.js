@@ -67,7 +67,7 @@ const LIB = {
   Serial_: {
     m: {
       begin: { ...n2('void', (M, o, b) => { M.baud = M.port.baud = b }, 'u32', 'u8'), min: 1 }, end: n2('void', () => 0), flush: n2('void', M => { M.us = Math.max(M.us, M.txEnd) }), setTimeout: n2('void', () => 0, 'u32'),
-      print: { print: (M, o, s) => M.serial(s) }, println: { print: (M, o, s) => M.serial(s + '\n') }, write: { t: 'void', any: 1, f: (M, o, x) => M.serial(typeof x === 'number' ? String.fromCharCode(x & 255) : arrStr(x)) },
+      print: { print: (M, o, s) => M.serial(s) }, println: { print: (M, o, s) => M.serial(s + '\r\n') }, write: { t: 'void', any: 1, f: (M, o, x) => M.serial(typeof x === 'number' ? String.fromCharCode(x & 255) : arrStr(x)) },
       ...incoming((M, o, all) => { M.hw.feed(M.port, all); return M.rx })
     }
   },
@@ -444,7 +444,7 @@ class Sketch {
   values() { if (!this.at) return []; const { F, seen } = this.at; return seen.map(([name, v, global]) => { let x; if (v.ref) x = F[v.i] && F[v.i].o[F[v.i].k]; else x = v.g ? this.G[v.i] : F[v.i]; return { name, value: x === undefined ? null : showValue(x, v.t), type: typeName(v.t), global } }).filter(q => q.value !== null) }
 
   /* ---------- running ---------- */
-  serial(s) { this.hw.send(1, s, this.baud); const T = 1e7 / (this.baud || 9600); this.txEnd = Math.max(this.txEnd, this.us) + s.length * T; if (this.txEnd - this.us > 64 * T) this.us = this.txEnd - 64 * T; this.out += s; if (this.out.length > 20000) this.out = this.out.slice(-12000); this.us += 2 }
+  serial(s) { this.hw.send(1, s, this.baud); const T = 1e7 / (this.baud || 9600); this.txEnd = Math.max(this.txEnd, this.us) + s.length * T; if (this.txEnd - this.us > 64 * T) this.us = this.txEnd - 64 * T; this.out += s.replace(/\r/g, ''); if (this.out.length > 20000) this.out = this.out.slice(-12000); this.us += 2 }
   *pause() { do { if (this.us >= this.until) yield; while (this.pend.length) { const q = this.pend.shift(), f = q.f || q, N = new Array(f.n); q.v?.forEach((x, i) => { N[i] = x }); f.body.run ? f.body.run(N) : yield* f.body.gen(N) } } while (this.us >= this.until) }
   *wait(us) { const end = this.us + us; while (this.us < end) { this.us = Math.min(end, Math.max(this.us, this.until)); if (this.us >= this.until || this.pend.length) yield* this.pause() } }
   *start() {
@@ -472,7 +472,7 @@ class Board {
   ok(n) { if (!(n >= 0 && n < (uno()?.t === 'nano' ? 22 : 20))) throw new SketchError(this.M.line, n === 20 || n === 21 ? 'Only the Nano has A6 and A7. The Uno stops at A5.' : `The Uno has no pin ${n}. Use 0 to 13, or A0 to A5.`); this.used.add(n); return this.p[n] }
   set(n, f) { const p = this.ok(n); if (this.circ) this.circ.advance(this.M.us); f(p); if (this.clocks) { let k = null; for (const c of this.clocks) if (c.pins.includes(n)) (k = k || []).push(c); if (k) { for (const c of k) c.look?.(); for (const c of k) c.tick() } } }
   /* Parts that count every change of a pin, like a stepper driver or a shift register. Called again whenever the wiring changes */
-  link() { this.clocks = this.id || uno() ? S.parts.filter(p => DEF[p.t].clock).map(p => DEF[p.t].clock(p, this)) : null; if (!this.clocks?.length) this.clocks = null; this.peers = this.id || uno() ? S.parts.filter(p => DEF[p.t].serial).map(p => ({ p, d: DEF[p.t].serial, m: this.mem(p.id, chatty), to: this.pinOf(p.id + ':' + DEF[p.t].serial.tx), from: this.pinOf(p.id + ':' + DEF[p.t].serial.rx) })) : [] }
+  link() { this.clocks = this.id || uno() ? S.parts.filter(p => DEF[p.t].clock).map(p => DEF[p.t].clock(p, this)) : null; if (!this.clocks?.length) this.clocks = null; this.peers = this.id || uno() ? S.parts.filter(p => DEF[p.t].serial).map(p => ({ p, d: DEF[p.t].serial, m: this.mem(p.id, chatty), to: this.pinOf(p.id + ':' + DEF[p.t].serial.tx), from: this.pinOf(p.id + ':' + DEF[p.t].serial.rx) })) : []; if (this.circ) this.M?.link?.() }
   /* Serial links to modules: bytes arrive one by one, and at the wrong speed they are garbled. all: don't wait for the rest of a message */
   feed(port, all) { if (port.late?.length) this.wireIn(port, all); if (!this.circ || !this.peers?.length || (!all && this.M.us - (port.at ?? -1e9) < 500)) return; port.at = this.M.us; this.sync(); for (const c of this.peers) if (c.to >= 0 && c.to === port.rxPin && this.circ.powered(c.p)) { for (const b of c.d.give(c.p, c.m, this.M.us, all)) if (all || port.rx.length < 64) port.rx.push(port.baud === 9600 ? b : 128 + (b * 7 & 127)); if (all && c.m.end > this.M.us) this.M.us = c.m.end } }
   /* Serial wires between two boards. Every byte arrives when it would on a real wire */
@@ -499,7 +499,7 @@ class Board {
   pwm(n, v) { this.M.us += 8; this.set(n, p => { p.mode = 1; this.outs.add(n); p.per = 0; if (v <= 0) p.hi = 0; else if (v >= 255) p.hi = 1; else if (![3, 5, 6, 9, 10, 11].includes(n)) p.hi = v > 127 ? 1 : 0; else { p.per = n === 5 || n === 6 ? 1024 : 2040; p.duty = v / 255; p.ph = 0 } }) }
   tone(n, f, ms) { this.set(n, p => { p.mode = 1; this.outs.add(n); if (!f) { p.per = 0; p.hi = 0; p.end = 0 } else { p.per = 1e6 / Math.max(31, f); p.duty = .5; p.ph = this.M.us; p.end = ms ? this.M.us + ms * 1000 : 0 } }) }
   tick() { for (const p of this.p) if (p.end && this.M.us >= p.end) { p.per = 0; p.hi = 0; p.end = 0 } }
-  volts(n) { const c = this.circ, k = c ? c.nodes[this.id || uno()?.id]?.[n] ?? -1 : -1; return k < 0 || (!c.live.has(k) && this.p[n].mode !== 2 && !(this.mates.length && c.io.some(e => e.n === k && e.u !== this.id && e.pin?.mode))) ? null : c.V[k] }
+  volts(n) { const c = this.circ, k = c ? c.nodes[this.id || uno()?.id]?.[n] ?? -1 : -1; return k < 0 || (!c.live.has(k) && this.p[n].mode !== 2 && !c.io.some(e => e.n === k && e.pin?.mode)) ? null : c.V[k] }
   read(n) { this.digital(n); this.M.us += 4; const p = this.ok(n); if (p.mode === 1) return p.per ? (this.circ && this.circ.high(p) ? 1 : 0) : p.hi; this.sync(); const v = this.volts(n); if (v === null) return p.mode === 2 ? 1 : Math.sin(this.M.us * TAU * 60 / 1e6 + n) + Math.random() - .5 > 0 ? 1 : 0; return this.last[n] = v > 3 ? 1 : v < 1.5 ? 0 : this.last[n] || 0 }
   aread(n) { this.M.us += 112; this.ok(n); this.sync(); const v = this.volts(n); return v === null ? Math.round(320 + 120 * Math.sin(this.M.us / 9e4) + Math.random() * 60) : Math.max(0, Math.min(1023, Math.round(v / 5 * 1023 + (Math.random() - .5) * .8))) }
   net(n) { return this.circ.f((this.id || uno().id) + ':' + (n < 14 ? 'D' + n : 'A' + (n - 14))) }
