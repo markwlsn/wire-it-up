@@ -12,11 +12,15 @@ Open `index.html` in a browser. There is nothing to install or build. The 3D vie
 
 ## What you can do
 
+- **Keep projects.** Your start page shows every project with a picture, your progress in each subject, and what to learn next. Each project keeps its wiring, code, schematic, PCB and notes, and saves by itself. Back up all of them to one file.
 - **Build.** 150 parts and modules, with wires that find their own neat path. Drag parts smoothly with their wires attached, draw a box to select several, and copy, paste or duplicate them. Slide any wire by hand to line it up, or leave its end loose on the mat and carry on later.
 - **Try any module in one click.** *Example* wires a sensor, display or motor to the Uno and loads a working sketch for it.
 - **Code.** Write Arduino sketches and run them on a simulated Uno, with a serial monitor and plotter. Mistakes are explained in plain words.
+- **Debug.** Go through your code one line at a time and watch the variables. The whole circuit waits with it, so you can measure at any line. Click a line number to stop there.
 - **Experiment.** 90 ready-made experiments for circuits, electronics, logic design, computer organization, microcontrollers and communications, from Ohm’s law to an FM receiver and a 4-bit computer you can program. Each one opens wired and running, and shows what you measure next to what theory predicts.
 - **Measure.** Multimeter, two-channel oscilloscope with X-Y mode, spectrum, frequency sweep (Bode plot), I-V curve tracer, logic analyzer, and moving dots that show the current.
+- **Check before you build.** *Will it work when built?* tries 100 copies of your circuit with slightly different parts, counts how many still do the job, and names the part that matters most.
+- **Save your results.** Any graph as a picture or a spreadsheet file, and the circuit as a picture for your report.
 - **Understand.** Warnings for shorts, backwards parts, missing resistors, overloaded pins and unpowered modules.
 - **Learn.** 20 step-by-step projects that check your wiring, 9 find-the-fault challenges, and calculators.
 - **Schematic.** Drawn from your wiring automatically.
@@ -69,8 +73,11 @@ Plain JavaScript, with no build step. The part pictures and 3D models are alread
 | `js/learn.js` | Projects and challenges, written as data |
 | `js/schematic.js`, `js/pcb.js`, `js/view3d.js` | The other views |
 | `js/tools.js` | Calculators |
+| `js/home.js` | The start page, saved projects, progress and backups |
+| `js/real.js` | The 100-copies check, and saving graphs, readings and pictures |
+| `js/debugger.js` | The code debugger’s panel. The stopping itself is in `js/arduino.js` |
 | `js/edit.js` | Selecting, dragging, wiring, moving the view, and all the motion |
-| `js/app.js` | Running, checking, panels, saving |
+| `js/app.js` | Running, checking and the side panels |
 | `test/` | Tests. The circuit answers are compared with hand-calculated ones |
 
 **To add a module:** add one entry to `js/modules.js` and one model to `models/parts_comm.py`. The top of `modules.js` explains each field. If it needs an Arduino library, add that to `libs.js` or `wire.js`.
@@ -88,6 +95,8 @@ node test/engine.js    # the simulator against theory
 node test/chips.js     # every logic chip against its datasheet
 node test/modules.js   # modules, drivers and buses, with real sketches
 node test/labs.js      # every experiment
+node test/debug.js     # stepping through sketches
+node test/real.js      # the 100-copies check against theory
 node test/names.js     # no two scripts declare the same name
 ```
 
@@ -104,6 +113,12 @@ env/bin/python models/build.py         # build everything, about 40 minutes
 
 ## Roadmap
 
+- [ ] Make your own part, or pack a finished circuit into one chip
+- [ ] Two boards in one project, each with its own code
+- [ ] Draw the schematic first, then send it to the breadboard or the PCB
+- [ ] PCB tools: draw tracks by hand, a rule check that explains each mistake, and a parts list to buy from
+- [ ] Guided lessons from zero, with quick quizzes, and helpers for truth tables, K-maps and binary numbers
+- [ ] Use it without internet, installed like an app
 - [ ] Real compiled sketches, using [avr8js](https://github.com/wokwi/avr8js) and a small helper app on the learner's own computer
 - [ ] Upload to a real Uno
 - [ ] Move the circuit engine and routers to Rust (WebAssembly)

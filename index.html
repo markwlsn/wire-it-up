@@ -11,10 +11,11 @@
 </head>
 <body>
 <header>
-  <h1><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="5" cy="18" r="2.8"/><circle cx="19" cy="6" r="2.8"/><path d="M7.8 18H11a2 2 0 0 0 2-2V8a2 2 0 0 1 2-2h1.2"/></svg><span>WireItUp</span></h1>
+  <h1><a href="#/home" title="Back to your projects"><svg id="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="5" cy="18" r="2.8"/><circle cx="19" cy="6" r="2.8"/><path d="M7.8 18H11a2 2 0 0 0 2-2V8a2 2 0 0 1 2-2h1.2"/></svg><span>WireItUp</span></a></h1>
+  <div id="which"><input id="pname" aria-label="Project name" maxlength="80" autocomplete="off" spellcheck="false"><button id="keep">Save to my projects</button></div>
   <nav id="views" aria-label="Views"><button data-view="build" aria-pressed="true">Build</button><button data-view="sch" aria-pressed="false">Schematic</button><button data-view="pcb" aria-pressed="false">PCB</button><button data-view="d3" aria-pressed="false">3D</button></nav>
   <span class="gap"></span>
-  <button id="undo" aria-label="Undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4M3.5 8H12a4.5 4.5 0 0 1 0 9H8"/></svg></button><button id="redo" aria-label="Redo" title="Redo (Ctrl+Y)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4l4 4-4 4M16.5 8H8a4.5 4.5 0 0 0 0 9h4"/></svg></button><button id="files">Circuits</button>
+  <button id="undo" aria-label="Undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4M3.5 8H12a4.5 4.5 0 0 1 0 9H8"/></svg></button><button id="redo" aria-label="Redo" title="Redo (Ctrl+Y)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4l4 4-4 4M16.5 8H8a4.5 4.5 0 0 0 0 9h4"/></svg></button><button id="files">Share</button>
   <button id="run" aria-pressed="false">Power on</button>
 </header>
 <main>
@@ -37,17 +38,20 @@
   </section>
   <div id="dragR" class="grip" role="separator" aria-orientation="vertical" aria-label="Width of the side panel" tabindex="0"></div>
   <aside id="side">
-    <div id="tabs" role="tablist"><button data-tab="learn" role="tab">Learn</button><button data-tab="code" role="tab">Code</button><button data-tab="measure" role="tab">Measure</button><button data-tab="tools" role="tab">Tools</button></div>
+    <div id="tabs" role="tablist"><button data-tab="learn" role="tab">Learn</button><button data-tab="code" role="tab">Code</button><button data-tab="measure" role="tab">Measure</button><button data-tab="tools" role="tab">Tools</button><button data-tab="notes" role="tab">Notes</button></div>
     <div id="p-learn" class="panel" role="tabpanel"></div>
     <div id="p-code" class="panel" role="tabpanel" hidden>
-      <div id="codebar"><p id="cstat" role="status"></p><button id="rerun">Run code</button></div>
-      <div id="ed"><pre id="nums" aria-hidden="true"></pre><div id="edbox"><pre id="hl" aria-hidden="true"></pre><textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="Arduino sketch"></textarea></div></div>
-      <div id="ser"><div class="row"><b>Serial monitor</b><span class="gap"></span><button id="plot" aria-pressed="false">Plot</button><button id="sclr">Clear</button></div><pre id="sout" tabindex="0"></pre><svg id="splot" hidden></svg><form id="sform"><input id="sin" placeholder="Send text to the Uno" aria-label="Text to send" autocomplete="off"><button>Send</button></form></div>
+      <div id="codebar"><p id="cstat" role="status"></p><button id="debug" title="Go through the code one line at a time">Debug</button><button id="rerun">Run code</button></div>
+      <div id="dbg" hidden><div class="row"><button data-dbg="go" title="F8">Pause</button><button data-dbg="over" title="F10. Runs this line, and stops at the next one here">Next line</button><button data-dbg="in" title="Shift+F10. Goes into the function that this line calls">Step into</button><button data-dbg="out" title="Runs to the end of this function">Step out</button></div><div id="vars" tabindex="0"></div></div>
+      <div id="ed"><pre id="nums" aria-hidden="true" title="Click a number to stop the code there. Or press F9"></pre><div id="edbox"><pre id="hl" aria-hidden="true"></pre><textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="Arduino sketch"></textarea></div></div>
+      <div id="ser"><div class="row"><b>Serial monitor</b><span class="gap"></span><button id="plot" aria-pressed="false">Plot</button><button data-save="serial" data-as="csv">Save</button><button id="sclr">Clear</button></div><pre id="sout" tabindex="0"></pre><svg id="splot" hidden></svg><form id="sform"><input id="sin" placeholder="Send text to the Uno" aria-label="Text to send" autocomplete="off"><button>Send</button></form></div>
     </div>
     <div id="p-measure" class="panel" role="tabpanel" hidden></div>
+    <div id="p-notes" class="panel" role="tabpanel" hidden><label for="note">Notes about this project</label><textarea id="note" placeholder="What you tried, what you measured, what to do next"></textarea></div>
     <div id="p-tools" class="panel" role="tabpanel" hidden></div>
   </aside>
 </main>
+<section id="ws" hidden><nav id="wsnav" aria-label="Workspace"></nav><div id="wsmain"></div></section>
 <div id="carry" aria-hidden="true"></div>
 <dialog id="dlg" aria-label="Your circuits"></dialog>
 <script src="js/pictures.js"></script>
@@ -73,6 +77,9 @@
 <script src="js/tools.js"></script>
 <script src="js/edit.js"></script>
 <script src="js/instruments.js"></script>
+<script src="js/home.js"></script>
+<script src="js/debugger.js"></script>
+<script src="js/real.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

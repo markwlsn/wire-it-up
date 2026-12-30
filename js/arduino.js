@@ -233,19 +233,21 @@ class Parser {
 const mk = (t, args, fn, pure) => {
   if (pure && args.every(a => 'c' in a)) { const c = fn(...args.map(a => a.c)); return { t, c, e: () => c } }
   if (args.every(a => a.e)) { const [a, b, c] = args.map(x => x.e); switch (args.length) { case 0: return { t, e: () => fn() }; case 1: return { t, e: F => fn(a(F)) }; case 2: return { t, e: F => fn(a(F), b(F)) }; case 3: return { t, e: F => fn(a(F), b(F), c(F)) } } const es = args.map(x => x.e); return { t, e: F => fn(...es.map(e => e(F))) } }
-  return { t, g: function* (F) { const v = []; for (const a of args) v.push(a.g ? yield* a.g(F) : a.e(F)); return fn(...v) } };
+  const q = args.every(plain) ? args.map(plain) : null; return { t, q: q && (F => fn(...q.map(e => e(F)))), g: function* (F) { const v = []; for (const a of args) v.push(a.e ? a.e(F) : yield* a.g(F)); return fn(...v) } };
 };
+/* While debugging, calls to the learner's own functions can pause, so they only have .g. Where a value is needed at once, .q works it out without pausing */
+const plain = n => n.e || n.q;
 const con = (t, c) => ({ t, c, e: () => c });
 class Sketch {
-  constructor(src, hw) {
-    this.hw = hw; this.G = []; this.inits = []; this.us = 0; this.until = 0; this.pend = []; this.irq = {}; this.rx = []; this.txEnd = 0; this.baud = 9600; this.out = ''; this.lcds = []; this.devs = []; this.servos = new Set(); this.depth = 0; this.line = 1; this.shared = {}; this.port = { rx: this.rx, rxPin: 0, baud: 9600 };
+  constructor(src, hw, dbg) { // dbg: { stops: Set of line numbers, step: start paused }
+    this.dbg = dbg || null; this.mode = dbg?.step ? 'in' : 'go'; this.from = this.prev = this.hush = 0; this.paused = false; this.at = null; this.hw = hw; this.G = []; this.inits = []; this.us = 0; this.until = 0; this.pend = []; this.irq = {}; this.rx = []; this.txEnd = 0; this.baud = 9600; this.out = ''; this.lcds = []; this.devs = []; this.servos = new Set(); this.depth = 0; this.line = 1; this.shared = {}; this.port = { rx: this.rx, rxPin: 0, baud: 9600 };
     const p = new Parser(src), ast = p.program(); this.libs = p.libs; this.structs = ast.structs; this.fns = {}; this.scope = [new Map()]; this.fn = null;
     if (!ast.fns.setup) throw new SketchError(1, 'Every sketch needs a setup() function: void setup() { … }'); if (!ast.fns.loop) throw new SketchError(1, 'Every sketch needs a loop() function: void loop() { … }');
     for (const l of Object.values(ast.enums)) { let v = -1; for (const [n, e] of l) { v = e ? this.constant(e) : v + 1; this.scope[0].set(n, { cv: con('i16', v) }) } }
     /* which functions can pause (loops, delays, or calls to such functions)? */
     const calls = {}, slow = new Set(['delay', 'delayMicroseconds', 'pulseIn']), scan = (x, o) => { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) return x.forEach(y => scan(y, o)); if (x.k === 'while' || x.k === 'for' || x.k === 'do') o.slow = true; if (x.k === 'call' && x.f.k === 'dot' && WAITS.has(x.f.n)) o.slow = true; if (x.k === 'call' && x.f.k === 'id') { if (slow.has(x.f.v)) o.slow = true; o.c.add(x.f.v) } for (const k in x) if (typeof x[k] === 'object') scan(x[k], o) };
     for (const f of Object.values(ast.fns)) { calls[f.name] = { slow: false, c: new Set() }; scan(f.body, calls[f.name]) } for (let ch = true; ch;) { ch = false; for (const o of Object.values(calls)) if (!o.slow && [...o.c].some(n => calls[n] && calls[n].slow)) o.slow = ch = true }
-    for (const f of Object.values(ast.fns)) this.fns[f.name] = { ...f, slow: calls[f.name].slow || f.name === 'loop' || f.name === 'setup', body: null, n: 0 };
+    for (const f of Object.values(ast.fns)) this.fns[f.name] = { ...f, slow: calls[f.name].slow || f.name === 'loop' || f.name === 'setup' || !!dbg, waits: calls[f.name].slow, body: null, n: 0 };
     for (const d of ast.globals) this.inits.push(this.decl(d, true));
     for (const f of Object.values(ast.fns)) this.function(f);
     this.main = this.start();
@@ -273,7 +275,7 @@ class Sketch {
     if (d.const && 'c' in val && typeof t === 'string') { top.set(d.name, { cv: con(t, val.c), t, const: true }); return { e: () => 0 } }
     if (d.ref) { const lv = this.lv(d.init); const i = this.fn.n++; top.set(d.name, { i, t: lv.t, ref: 1 }); return { e: F => { F[i] = { o: lv.o(F), k: lv.k(F) } } } }
     if (global) { const i = this.G.length; this.G.push(0); top.set(d.name, { i, t, g: 1, const: d.const }); return mk('void', [val], v => { this.G[i] = v }) }
-    if (d.static) { const i = this.G.length, f = this.G.length + 1; this.G.push(0, 0); top.set(d.name, { i, t, g: 1, const: d.const }); return { e: F => { if (!this.G[f]) { this.G[f] = 1; this.G[i] = val.e(F) } } } }
+    if (d.static) { const i = this.G.length, f = this.G.length + 1; this.G.push(0, 0); top.set(d.name, { i, t, g: 1, const: d.const }); return { e: F => { if (!this.G[f]) { this.G[f] = 1; this.G[i] = plain(val)(F) } } } }
     const i = this.fn.n++; top.set(d.name, { i, t, const: d.const }); if (val.e) { const e = val.e; return { e: F => { F[i] = e(F) } } } const g = val.g; return { g: function* (F) { F[i] = yield* g(F) } };
   }
   function(f) { const o = this.fns[f.name]; this.fn = o; this.scope.push(new Map()); o.ps = f.ps.map(p => { const t = p.t.arr ? { ptr: p.t.arr } : p.t; this.scope[1].set(p.name, { i: o.n++, t, ref: p.ref && !t.ptr }); return { ...p, t } }); const b = this.block(f.body); o.body = b; this.scope.pop(); this.fn = null; if (o.t !== 'void' && !this.returns(f.body)) this.err(f.line, `${f.name}() should return ${/^[aeiou]/.test(typeName(o.t)) ? 'an' : 'a'} ${typeName(o.t)}, but it has no return.`) }
@@ -289,7 +291,7 @@ class Sketch {
   st(s) {
     const M = this, line = s.line;
     const cond = x => { const n = this.ex(x); if (x.k === 'assign' && !x.op) this.err(line, 'This uses = which sets a value. To compare, use ==.'); return this.truth(n, line) };
-    const step = (r, c = .5) => r.run ? { run: F => { M.us += c; M.line = line; return r.run(F) } } : { gen: function* (F) { M.us += c; M.line = line; return yield* r.gen(F) } };
+    const step = (r, c = .5) => this.dbg ? this.watched(r, c, line) : r.run ? { run: F => { M.us += c; M.line = line; return r.run(F) } } : { gen: function* (F) { M.us += c; M.line = line; return yield* r.gen(F) } };
     const body = x => { this.loops = (this.loops || 0) + 1; this.scope.push(new Map()); const r = this.st(x); this.scope.pop(); this.loops--; return r };
     const val = n => n.e ? null : n.g;
     switch (s.k) {
@@ -297,15 +299,15 @@ class Sketch {
       case 'expr': { const e = s.e; if (e.k === 'id' && this.fns[e.v]) this.err(line, `To run ${e.v}, add parentheses: ${e.v}();`); if (e.k === 'bin' && e.op === '==') this.err(line, 'This uses == which compares. To set a value, use a single =.'); return step(this.wrap(this.ex(e))) }
       case 'if': { const c = cond(s.c), a = this.block({ k: 'block', a: [s.a] }), b = s.b ? this.block({ k: 'block', a: [s.b] }) : { run: () => 0 }; if (c.e && a.run && b.run) { const e = c.e, x = a.run, y = b.run; return step({ run: F => e(F) ? x(F) : y(F) }) } return step({ gen: function* (F) { const r = (c.e ? c.e(F) : yield* c.g(F)) ? a : b; return r.run ? r.run(F) : yield* r.gen(F) } }) }
       case 'while': case 'do': case 'for': {
-        this.scope.push(new Map()); const i = s.i ? this.st(s.i) : null, c = s.c ? cond(s.c) : con('bool', 1), b = body(s.a), u = s.s ? this.ex(s.s) : null, first = s.k === 'do'; this.scope.pop();
-        return { gen: function* (F) { if (i) i.run ? i.run(F) : yield* i.gen(F); let go = first; for (; ;) { M.us += .4; M.line = line; if (!go && !(c.e ? c.e(F) : yield* c.g(F))) break; go = false; const r = b.run ? b.run(F) : yield* b.gen(F); if (r === 1) break; if (r === 3) return 3; if (u) u.e ? u.e(F) : yield* u.g(F); if (M.us >= M.until || M.pend.length) yield* M.pause() } return 0 } };
+        this.scope.push(new Map()); const i = s.i ? this.st(s.i) : null, c = s.c ? cond(s.c) : con('bool', 1), b = body(s.a), u = s.s ? this.ex(s.s) : null, first = s.k === 'do', seen = this.dbg ? this.names() : null; this.scope.pop();
+        return { gen: function* (F) { if (i) i.run ? i.run(F) : yield* i.gen(F); let go = first; for (; ;) { if (seen && !M.hush) { if (M.halts(line)) yield* M.hold(line, F, seen); M.prev = line } M.us += .4; M.line = line; if (!go && !(c.e ? c.e(F) : yield* c.g(F))) break; go = false; const r = b.run ? b.run(F) : yield* b.gen(F); if (r === 1) break; if (r === 3) return 3; if (u) u.e ? u.e(F) : yield* u.g(F); if (M.us >= M.until || M.pend.length) yield* M.pause() } return 0 } };
       }
       case 'switch': {
         const e = this.ex(s.e); this.loops = (this.loops || 0) + 1; this.scope.push(new Map()); const cs = s.cs.map(c => ({ v: c.v ? this.constant(c.v) : null, b: this.block({ k: 'block', a: c.a, open: 1 }) })); this.scope.pop(); this.loops--;
         return step({ gen: function* (F) { const v = e.e ? e.e(F) : yield* e.g(F); let k = cs.findIndex(c => c.v !== null && c.v === v); if (k < 0) k = cs.findIndex(c => c.v === null); if (k >= 0) for (; k < cs.length; k++) { const b = cs[k].b, r = b.run ? b.run(F) : yield* b.gen(F); if (r === 1) return 0; if (r) return r } return 0 } });
       }
-      case 'break': case 'continue': if (!this.loops) this.err(line, `${s.k} only works inside a loop${s.k === 'break' ? ' or switch' : ''}.`); return { run: () => s.k === 'break' ? 1 : 2 };
-      case 'return': { const f = this.fn; if (!s.e) { if (f.t !== 'void') this.err(line, `${f.name}() must return a ${typeName(f.t)}.`); return { run: () => 3 } } if (f.t === 'void') this.err(line, `${f.name}() is void, so it can’t return a value.`); const v = this.conv(this.ex(s.e), f.t, line); if (v.e) { const e = v.e; return step({ run: F => { F.r = e(F); return 3 } }) } return step({ gen: function* (F) { F.r = yield* v.g(F); return 3 } }) }
+      case 'break': case 'continue': if (!this.loops) this.err(line, `${s.k} only works inside a loop${s.k === 'break' ? ' or switch' : ''}.`); { const r = { run: () => s.k === 'break' ? 1 : 2 }; return this.dbg ? step(r) : r }
+      case 'return': { const f = this.fn; if (!s.e) { if (f.t !== 'void') this.err(line, `${f.name}() must return a ${typeName(f.t)}.`); return this.dbg ? step({ run: () => 3 }) : { run: () => 3 } } if (f.t === 'void') this.err(line, `${f.name}() is void, so it can’t return a value.`); const v = this.conv(this.ex(s.e), f.t, line); if (v.e) { const e = v.e; return step({ run: F => { F.r = e(F); return 3 } }) } return step({ gen: function* (F) { F.r = yield* v.g(F); return 3 } }) }
     }
   }
 
@@ -333,7 +335,7 @@ class Sketch {
     const M = this, line = x.line;
     if (x.k === 'id') { const v = this.look(x.v); if (!v) this.unknown(x.v, line); if (v.cv || (v.const && !forRead)) this.err(line, `“${x.v}” is const, so its value can’t change.`); const i = v.i; if (v.ref) return { t: v.t, o: F => F[i].o, k: F => F[i].k }; const G = this.G; return v.g ? { t: v.t, o: () => G, k: () => i } : { t: v.t, o: F => F, k: () => i } }
     if (x.k === 'idx') {
-      const i = this.ex(x.i); if (!i.e) this.err(line, 'Put this result in a variable first, then use the variable as the index.'); if (!isNum(i.t) || i.t === 'f') this.err(line, 'An index has to be a whole number.'); const a = this.ex(x.a); if (!a.e) this.err(line, 'Put this result in a variable first.'); const ae = a.e, ie = i.e, nm = x.a.v || 'this array';
+      const i = this.ex(x.i); if (!plain(i)) this.err(line, 'Put this result in a variable first, then use the variable as the index.'); if (!isNum(i.t) || i.t === 'f') this.err(line, 'An index has to be a whole number.'); const a = this.ex(x.a); if (!plain(a)) this.err(line, 'Put this result in a variable first.'); const ae = plain(a), ie = plain(i), nm = x.a.v || 'this array';
       if (a.t.ptr) return { t: a.t.ptr, o: F => ae(F).o, k: F => { const p = ae(F), k = p.k + ie(F); if (k < 0 || k >= p.o.length) throw new SketchError(M.line, `Index ${ie(F)} is outside ${nm}, which has ${p.o.length} items.`); return k } }; if (!a.t.arr) this.err(line, a.t === 'str' ? 'Use setCharAt() to change one character of a String.' : `“${nm}” isn’t an array.`);
       const n = a.t.n; return { t: a.t.arr, o: ae, k: F => { const k = ie(F); if (k < 0 || k >= n) throw new SketchError(M.line, `Index ${k} is outside ${nm}. It has ${n} items, numbered 0 to ${n - 1}.`); return k } };
     }
@@ -398,24 +400,24 @@ class Sketch {
       }
       if (isStr(o.t)) {
         const d = Object.prototype.hasOwnProperty.call(STR, n) ? STR[n] : null; if (!d) this.err(line, `String has no ${n}().`); const a = x.args.map(y => this.ex(y)), s = this.conv(o, 'str', line);
-        if (d.set) { const l = this.lv(f.a), O = l.o, K = l.k; return mk('void', a, (...v) => v) && { t: 'void', e: F => { const v = a.map(y => y.e(F)), ob = O(F), k = K(F); ob[k] = d.cat ? ob[k] + show(v[0], a[0].t) : d.f(M, ob[k], ...v) } } } if (d.any) return mk(d.t, [s, ...a], (t, ...v) => d.f(M, t, ...v)); return this.lib(d, n, a, line, s);
+        if (d.set) { const l = this.lv(f.a), O = l.o, K = l.k; return mk('void', a, (...v) => v) && { t: 'void', e: F => { const v = a.map(y => plain(y)(F)), ob = O(F), k = K(F); ob[k] = d.cat ? ob[k] + show(v[0], a[0].t) : d.f(M, ob[k], ...v) } } } if (d.any) return mk(d.t, [s, ...a], (t, ...v) => d.f(M, t, ...v)); return this.lib(d, n, a, line, s);
       } this.err(line, `This has no function called ${n}().`);
     }
     if (f.k !== 'id') this.err(line, 'This can’t be called like a function.'); const n = f.v, A = x.args;
     if (this.fns[n]) {
       const fn = this.fns[n], ps = fn.ps, need = ps.filter(p => !p.def).length; if (A.length > ps.length || A.length < need) this.err(line, `${n}() needs ${need === ps.length ? need : need + ' to ' + ps.length} value${ps.length === 1 ? '' : 's'}, but it got ${A.length}.`);
-      const a = ps.map((p, i) => { const y = A[i] || p.def; if (p.ref) { const l = this.lv(y, 1), o = l.o, k = l.k; return { t: l.t, e: F => ({ o: o(F), k: k(F) }) } } const t = p.t.arr ? { ptr: p.t.arr } : p.t; return this.conv(this.ex(y), t, line) }), frame = v => { const N = new Array(fn.n); for (let i = 0; i < v.length; i++)N[i] = v[i]; if (++M.depth > 180) { M.depth = 0; throw new SketchError(line, `${n}() keeps calling itself and the Uno ran out of memory.`) } M.us += 1; return N };
+      const a = ps.map((p, i) => { const y = A[i] || p.def; if (p.ref) { const l = this.lv(y, 1), o = l.o, k = l.k; return { t: l.t, e: F => ({ o: o(F), k: k(F) }) } } const t = p.t.arr ? { ptr: p.t.arr } : p.t; return this.conv(this.ex(y), t, line) }), frame = v => { const N = new Array(fn.n); for (let i = 0; i < v.length; i++)N[i] = v[i]; if (++M.depth > 180) { M.depth = 0; throw new SketchError(line, `${n}() keeps calling itself and the Uno ran out of memory.`) } M.us += 1; M.prev = 0; return N };
       if (!fn.slow && a.every(y => y.e)) { const es = a.map(y => y.e); return { t: fn.t, e: F => { const N = frame(es.map(e => e(F))); fn.body.run(N); M.depth--; return N.r } } }
-      return { t: fn.t, g: function* (F) { const v = []; for (const y of a) v.push(y.e ? y.e(F) : yield* y.g(F)); const N = frame(v), b = fn.body; b.run ? b.run(N) : yield* b.gen(N); M.depth--; return N.r } };
+      return { t: fn.t, g: function* (F) { const v = []; for (const y of a) v.push(y.e ? y.e(F) : yield* y.g(F)); const N = frame(v), b = fn.body; b.run ? b.run(N) : yield* b.gen(N); M.depth--; return N.r }, q: this.dbg && !fn.waits && a.every(plain) ? F => { const N = frame(a.map(y => plain(y)(F))), b = fn.body; b.run ? b.run(N) : M.quiet(b.gen(N)); M.depth--; return N.r } : null };
     }
     const v = this.look(n); if (v) this.err(line, `“${n}” is a variable, not a function.`); if (LIB[n]?.value) return mk({ obj: n }, A.map(y => this.ex(y)), (...w) => LIB[n].make(M, ...w)); const a = A.map(y => this.ex(y)), want = (k, ex) => { if (a.length !== k) this.err(line, `${n}() needs ${k} value${k === 1 ? '' : 's'}${ex ? ', like ' + ex : ''}.`) };
     switch (n) {
       case 'delay': case 'delayMicroseconds': { want(1, n + '(500)'); const d = this.conv(a[0], 'u32', line), k = n === 'delay' ? 1000 : 1; return { t: 'void', g: function* (F) { yield* M.wait((d.e ? d.e(F) : yield* d.g(F)) * k) } } }
-      case 'pulseIn': case 'pulseInLong': { if (a.length < 2) want(2, 'pulseIn(echoPin, HIGH)'); const p = this.conv(a[0], 'i16', line), h = this.conv(a[1], 'u8', line), to = a[2] ? this.conv(a[2], 'u32', line) : con('u32', 1e6); return { t: 'u32', g: function* (F) { const T = to.e(F), us = M.hw.pulse(p.e(F), h.e(F)); if (us && us + M.hw.lead < T) { yield* M.wait(M.hw.lead + us); return Math.round(us) } if (M.hw.moving()) return yield* M.pulseOf(p.e(F), h.e(F) ? 1 : 0, T); yield* M.wait(T); return 0 } } }
+      case 'pulseIn': case 'pulseInLong': { if (a.length < 2) want(2, 'pulseIn(echoPin, HIGH)'); const p = this.conv(a[0], 'i16', line), h = this.conv(a[1], 'u8', line), to = a[2] ? this.conv(a[2], 'u32', line) : con('u32', 1e6); return { t: 'u32', g: function* (F) { const T = plain(to)(F), P = plain(p)(F), H = plain(h)(F), us = M.hw.pulse(P, H); if (us && us + M.hw.lead < T) { yield* M.wait(M.hw.lead + us); return Math.round(us) } if (M.hw.moving()) return yield* M.pulseOf(P, H ? 1 : 0, T); yield* M.wait(T); return 0 } } }
       case 'attachInterrupt': { want(3, 'attachInterrupt(digitalPinToInterrupt(2), pressed, FALLING)'); const g = a[1].t.fn && this.fns[a[1].t.fn]; if (!g) this.err(line, 'The second value has to be the name of one of your functions, without ().'); if (g.ps.length || g.t !== 'void') this.err(line, `${g.name}() must be void and take no values to be used here.`); return mk('void', [this.conv(a[0], 'i16', line), this.conv(a[2], 'i16', line)], (p, m) => { if (p === 0 || p === 1) p += 2; if (p !== 2 && p !== 3) throw new SketchError(line, 'Only pins 2 and 3 can be used for interrupts on an Uno.'); M.irq[p] = { f: g, m, was: M.hw.read(p) } }) }
       case 'min': case 'max': { want(2); const t = common(a[0].t, a[1].t), g = n === 'min' ? Math.min : Math.max; return mk(t, a.map(y => this.conv(y, t, line)), g, true) } case 'abs': want(1); return mk(a[0].t === 'f' ? 'f' : common(a[0].t, 'i16'), a, Math.abs, true); case 'sq': { want(1); const o = this.op('*', a[0].t, a[0].t, line); return mk(o.t, a, y => o.f(y, y)) }
       case 'constrain': { want(3, 'constrain(x, 0, 255)'); const t = common(common(a[0].t, a[1].t), a[2].t); return mk(t, a.map(y => this.conv(y, t, line)), (y, l, h) => y < l ? l : y > h ? h : y, true) } case 'F': case 'PSTR': want(1); return a[0];
-      case 'bitSet': case 'bitClear': case 'bitWrite': { const l = this.lv(A[0]), o = l.o, k = l.k, w = WRAP[l.t], b = a[1].e, c = n === 'bitWrite' ? a[2].e : () => n === 'bitSet' ? 1 : 0; return { t: 'void', e: F => { const O = o(F), K = k(F), m = 1 << b(F); O[K] = w(c(F) ? O[K] | m : O[K] & ~m) } } }
+      case 'bitSet': case 'bitClear': case 'bitWrite': { const l = this.lv(A[0]), o = l.o, k = l.k, w = WRAP[l.t], b = plain(a[1]), c = n === 'bitWrite' ? plain(a[2]) : () => n === 'bitSet' ? 1 : 0; return { t: 'void', e: F => { const O = o(F), K = k(F), m = 1 << b(F); O[K] = w(c(F) ? O[K] | m : O[K] & ~m) } } }
       case 'sprintf': case 'snprintf': case 'strcpy': case 'strcat': case 'itoa': case 'ltoa': case 'dtostrf': case 'strncpy': {
         const buf = n === 'dtostrf' ? a[3] : n === 'itoa' || n === 'ltoa' ? a[1] : a[0]; if (!buf || !(buf.t.arr === 'char' || buf.t.ptr === 'char')) this.err(line, `${n}() needs a char array to write into, like char text[20];`); const put = (b, s, app) => { const [o, k] = b.o ? [b.o, b.k] : [b, 0]; let i = k; if (app) while (o[i]) i++; if (i + s.length + 1 > o.length) throw new SketchError(line, `The text “${s}” doesn’t fit in this ${o.length}-character array.`); for (const c of s) o[i++] = c.charCodeAt(0); o[i] = 0 };
         return mk('void', a, (...v) => { if (n === 'sprintf') put(v[0], sprintf(arrStr(v[1]), v.slice(2))); else if (n === 'snprintf') put(v[0], sprintf(arrStr(v[2]), v.slice(3)).slice(0, v[1] - 1)); else if (n === 'dtostrf') put(v[3], v[0].toFixed(v[2]).padStart(v[1])); else if (n[0] === 'i' || n[0] === 'l') put(v[1], v[0].toString(v[2] || 10)); else put(v[0], n === 'strncpy' ? arrStr(v[1]).slice(0, v[2]) : arrStr(v[1]), n === 'strcat') });
@@ -424,20 +426,40 @@ class Sketch {
     if (Object.prototype.hasOwnProperty.call(BUILTIN, n)) return this.lib(BUILTIN[n], n, a, line); this.unknown(n, line);
   }
 
+  /* ---------- debugging ---------- */
+  /* Every statement looks whether to stop before it runs */
+  watched(r, c, line) { const M = this, seen = this.names(); return { gen: function* (F) { if (!M.hush) { if (M.halts(line)) yield* M.hold(line, F, seen); M.prev = line } M.us += c; M.line = line; return r.run ? r.run(F) : yield* r.gen(F) } } }
+  /* The variables that can be used at this point: [name, where it lives, is it global] */
+  names() { const had = new Set(), out = []; for (let i = this.scope.length - 1; i >= 0; i--) for (const [n, v] of this.scope[i]) if (!had.has(n)) { had.add(n); if (!v.cv && !v.t?.obj && v.i !== undefined) out.push([n, v, i === 0]) } return out }
+  halts(line) { return line !== this.prev && (this.dbg.stops.has(line) || this.mode === 'in' || (this.mode === 'over' && this.depth <= this.from) || (this.mode === 'out' && this.depth < this.from)) }
+  *hold(line, F, seen) { this.line = line; this.at = { line, F, seen }; this.mode = 'go'; this.paused = true; while (this.paused) yield; this.at = null }
+  /* how: go, in (next line, also inside functions), over (next line here) or out (back to the caller) */
+  resume(how) { this.mode = how === 'out' && !this.depth ? 'over' : how; this.from = this.depth; this.paused = false }
+  /* Run something to its end without stopping in it */
+  quiet(g) { const u = this.until; this.until = Infinity; this.hush++; try { let r; do r = g.next(); while (!r.done); return r.value } finally { this.until = u; this.hush-- } }
+  /* What the variables hold now: [{ name, value, global }] */
+  values() { if (!this.at) return []; const { F, seen } = this.at; return seen.map(([name, v, global]) => { let x; if (v.ref) x = F[v.i] && F[v.i].o[F[v.i].k]; else x = v.g ? this.G[v.i] : F[v.i]; return { name, value: x === undefined ? null : showValue(x, v.t), type: typeName(v.t), global } }).filter(q => q.value !== null) }
+
   /* ---------- running ---------- */
   serial(s) { this.hw.send(1, s, this.baud); const T = 1e7 / (this.baud || 9600); this.txEnd = Math.max(this.txEnd, this.us) + s.length * T; if (this.txEnd - this.us > 64 * T) this.us = this.txEnd - 64 * T; this.out += s; if (this.out.length > 20000) this.out = this.out.slice(-12000); this.us += 2 }
   *pause() { do { if (this.us >= this.until) yield; while (this.pend.length) { const f = this.pend.shift(), N = new Array(f.n); f.body.run ? f.body.run(N) : yield* f.body.gen(N) } } while (this.us >= this.until) }
   *wait(us) { const end = this.us + us; while (this.us < end) { this.us = Math.min(end, Math.max(this.us, this.until)); if (this.us >= this.until || this.pend.length) yield* this.pause() } }
   *start() {
-    for (const n of this.inits) n.e ? n.e([]) : yield* n.g([]); const go = function* (f) { const N = new Array(f.n); f.body.run ? f.body.run(N) : yield* f.body.gen(N) }; yield* go(this.fns.setup); this.ready = true;
+    for (const n of this.inits) n.e ? n.e([]) : yield* n.g([]); const M = this, go = function* (f) { M.prev = 0; const N = new Array(f.n); f.body.run ? f.body.run(N) : yield* f.body.gen(N) }; yield* go(this.fns.setup); this.ready = true;
     for (; ;) { yield* go(this.fns.loop); this.us += 1; if (this.us >= this.until || this.pend.length) yield* this.pause() }
   }
   /* Run until the given time in microseconds */
   run(to) {
-    this.until = to; if (this.us >= to) return;
+    this.until = to; if (this.us >= to || this.paused) return;
     if (!this.noirq) for (const p of [2, 3]) { const q = this.irq[p]; if (q) { const v = this.hw.read(p); if (v !== q.was && (q.m === 1 || (q.m === 3) === !!v) && this.pend.length < 4) this.pend.push(q.f); q.was = v } }
     try { this.main.next() } catch (e) { if (e instanceof SketchError) throw e; if (e instanceof RangeError) throw new SketchError(this.line, 'The sketch ran out of memory. A function may be calling itself forever.'); throw e }
   }
+}
+
+/* A value as the debugger writes it */
+function showValue(x, t, deep = 0) {
+  if (t === 'char') return x > 31 && x < 127 ? `'${String.fromCharCode(x)}' (${x})` : String(x); if (t === 'bool') return x ? 'true' : 'false'; if (t === 'f') return String(+(+x).toPrecision(6)); if (t === 'str') return JSON.stringify(x); if (isNum(t)) return String(x);
+  if (t?.arr === 'char') return JSON.stringify(arrStr(x)); if (t?.arr) return deep > 1 ? '{…}' : `{${x.slice(0, 12).map(v => showValue(v, t.arr, deep + 1)).join(', ')}${x.length > 12 ? ', …' : ''}}`; if (t?.ptr === 'char') return x?.o ? JSON.stringify(arrStr(x)) : 'null'; if (t?.ptr) return x?.o ? 'points at ' + showValue(x.o[x.k], t.ptr, 2) : 'null'; if (t?.st) return deep > 1 ? '{…}' : `{${Object.entries(x).map(([k, v]) => `${k}: ${typeof v === 'number' ? +(+v).toPrecision(6) : typeof v === 'string' ? JSON.stringify(v) : '…'}`).join(', ')}}`; return '…';
 }
 
 /* ---------- The Uno's pins, joined to the live circuit ---------- */
