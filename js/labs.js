@@ -573,6 +573,30 @@ const LABS = [
     do: ['Set the {s|switches} to the byte you want to send, and follow it on the Data line. S0 goes first.', 'Find a place with several 0s in a row. Data stays flat, but Line still changes in the middle of every bit.', 'Compare Received with Data. They are the same.'],
     reads: [['Changes on the line in a second', m => m.beat(2), null, 'Hz']],
     why: 'With plain data, a long row of 0s gives the receiver nothing to keep time with. Manchester code combines each bit with the clock, so there is always a change in the middle. Old Ethernet cables and many RFID cards use it.', eq: 'line = data XOR clock'
+  },
+  {
+    id: 'twoserial', s: 'Comms', title: 'Two boards on one wire', about: 'One Uno sends a number, the other uses it.', parts: { u: 'uno', w: 'uno', p: ['pot', 10000, { pos: 40 }], r: ['res', 220], d: ['led', 'green'] }, nets: ['u:5V p:1', 'u:GND1 w:GND1 p:2 d:−', 'p:W u:A0', 'u:D1 w:D0', 'w:D9 r:1', 'r:2 d:+'], gnd: 'u:GND1', pr: ['w:D9', 'u:GND1'], td: .5, show: ['scope'], warm: 500,
+    code: `// Sender: reads the knob and sends it as text\nvoid setup() {\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  int level = map(analogRead(A0), 0, 1023, 0, 255);\n  Serial.println(level);        // goes out on D1 (TX)\n  delay(50);\n}\n`,
+    codes: { w: `// Receiver: waits for a number and sets the LED\nconst int led = 9;\n\nvoid setup() {\n  Serial.begin(9600);           // the same speed as the sender\n  pinMode(led, OUTPUT);\n}\n\nvoid loop() {\n  if (Serial.available()) {     // something came in on D0 (RX)\n    int level = Serial.parseInt();\n    if (Serial.read() == '\\n') {\n      analogWrite(led, level);\n      Serial.println(level);\n    }\n  }\n}\n` },
+    do: ['Turn the {p|knob}. The {d|LED} on the other board gets brighter.', 'Click each {w|board} and read its code. Each one runs its own sketch.', 'Change the speed of the receiver to 4800 and run it again. The bytes turn into nonsense.'],
+    reads: [['Number received', m => m.said('w'), (v, c) => 255 * c('p').pos / 100, '', 2, 2], ['Average volts at D9', m => m.avg(), (v, c) => 5 * c('p').pos / 100, 'V', 12]],
+    why: 'TX of one board goes to RX of the other. Both have to use the same speed, and their grounds have to be joined, because a voltage only means something between two points.', eq: 'TX → RX, GND → GND, same baud rate'
+  },
+  {
+    id: 'twoi2c', s: 'Comms', title: 'Asking another board', about: 'One Uno reads a sensor for the other, over I2C.', parts: { u: 'uno', w: 'uno', t: ['tmp', null, { temp: 28 }] }, nets: ['w:5V t:V+', 'w:GND1 u:GND1 t:GND', 'w:A0 t:OUT', 'u:A4 w:A4', 'u:A5 w:A5'], gnd: 'w:GND1', warm: 600, td: 10,
+    code: `// Controller: asks board 8 for two bytes\n#include <Wire.h>\n\nvoid setup() {\n  Serial.begin(9600);\n  Wire.begin();                 // no address: this one asks\n}\n\nvoid loop() {\n  Wire.requestFrom(8, 2);\n  if (Wire.available() == 2) {\n    int high = Wire.read();\n    int low = Wire.read();\n    float celsius = (high * 256 + low) / 10.0;\n    Serial.println(celsius);\n  }\n  delay(200);\n}\n`,
+    codes: { w: `// Helper: measures, and answers when it is asked\n#include <Wire.h>\n\nvolatile int tenths = 0;\n\nvoid answer() {                 // runs when the controller asks\n  Wire.write(tenths / 256);\n  Wire.write(tenths % 256);\n}\n\nvoid setup() {\n  Wire.begin(8);                // this board has address 8\n  Wire.onRequest(answer);\n}\n\nvoid loop() {\n  float volts = analogRead(A0) * 5.0 / 1023;\n  tenths = (volts - 0.5) * 1000;\n  delay(20);\n}\n` },
+    do: ['Change the temperature of the {t|sensor}. The first board prints it, although the sensor is wired to the second.', 'Change the address in the helper to 9. The controller gets no answer.', 'Send three bytes instead of two, with a count of how often it was asked.'],
+    reads: [['Temperature received', m => m.said('u'), (v, c) => c('t').temp, '°C', 3, 1]],
+    why: 'A helper board can do slow or steady work, like reading sensors, while the controller does something else. A byte only holds 0 to 255, so the temperature is sent in tenths of a degree and split over two bytes.', eq: 'number = high byte × 256 + low byte'
+  },
+  {
+    id: 'tworadio', s: 'Comms', title: 'A wireless knob', about: 'A knob on one Uno turns a servo on another.', parts: { u: 'uno', w: 'uno', p: ['pot', 10000, { pos: 70 }], a: 'nrf', b: 'nrf', s: 'servo' }, nets: ['u:5V p:1', 'u:GND1 p:2 a:GND', 'p:W u:A0', 'u:3V3 a:3.3V', 'u:D9 a:CE', 'u:D10 a:CSN', 'u:D13 a:SCK', 'u:D11 a:MOSI', 'u:D12 a:MISO', 'w:3V3 b:3.3V', 'w:GND1 b:GND s:GND', 'w:D9 b:CE', 'w:D10 b:CSN', 'w:D13 b:SCK', 'w:D11 b:MOSI', 'w:D12 b:MISO', 'w:5V s:V+', 'w:D6 s:SIG'], gnd: 'u:GND1', at: { a: [30, 28], b: [30, 43], s: [54, 28] }, warm: 900, td: 10,
+    code: `// Sender: the knob\n#include <SPI.h>\n#include <RF24.h>\n\nRF24 radio(9, 10);              // CE, CSN\nconst byte address[6] = "KNOB1";\n\nvoid setup() {\n  Serial.begin(9600);\n  radio.begin();\n  radio.openWritingPipe(address);\n  radio.stopListening();        // this one talks\n}\n\nvoid loop() {\n  int angle = map(analogRead(A0), 0, 1023, 0, 180);\n  bool heard = radio.write(&angle, sizeof(angle));\n  Serial.println(heard ? angle : -1);\n  delay(50);\n}\n`,
+    codes: { w: `// Receiver: the servo\n#include <SPI.h>\n#include <RF24.h>\n#include <Servo.h>\n\nRF24 radio(9, 10);\nServo arm;\nconst byte address[6] = "KNOB1";\n\nvoid setup() {\n  Serial.begin(9600);\n  arm.attach(6);\n  radio.begin();\n  radio.openReadingPipe(0, address);\n  radio.startListening();       // this one listens\n}\n\nvoid loop() {\n  if (radio.available()) {\n    int angle;\n    radio.read(&angle, sizeof(angle));\n    arm.write(angle);\n    Serial.println(angle);\n  }\n}\n` },
+    do: ['Turn the {p|knob}. The {s|servo} follows, with no wire between the two boards.', 'Change the address in one sketch only. The sender prints −1, because nobody answered.', 'Unplug the 3.3 V wire of the {b|second radio} and look at what the sender prints.'],
+    reads: [['Angle received', m => m.said('w'), (v, c) => 180 * c('p').pos / 100, '°', 2, 2]],
+    why: 'Both radios have to use the same address and channel. The receiver answers each message by itself, so the sender knows whether it arrived.', eq: 'same address + same channel = connected'
   }
 ];
 /* ---------- Working with a recorded signal: d is { T, Y } in µs and volts ---------- */
@@ -606,7 +630,7 @@ function labMeter(lab, src) {
     narrow: () => { const d = src.raw(lab.win || 10); if (!d) return null; const { T, Y } = d, [lo, hi] = Y.reduce(([a, b], y) => [Math.min(a, y), Math.max(b, y)], [1e9, -1e9]), m = (lo + hi) / 2; let last = null, best = Infinity; for (let i = 1; i < Y.length; i++) if ((Y[i - 1] < m) !== (Y[i] < m)) { if (last !== null) best = Math.min(best, T[i] - last); last = T[i] } return best < Infinity ? best : null },
     /* Reads a letter from a serial wire: a LOW start bit, then eight bits, the lowest first */
     letter: baud => { const d = src.raw(lab.win || 10); if (!d) return null; const { T, Y } = d, b = 1e6 / baud, at = t => { let i = T.findIndex(x => x >= t); return i < 0 ? null : Y[i] > 2.5 ? 1 : 0 }; let quiet = T[0]; for (let i = 1; i < Y.length; i++) if (Y[i - 1] > 2.5 && Y[i] <= 2.5) { if (T[i] - quiet > 9 * b && T[i] + 9.6 * b < T[T.length - 1]) { let v = 0; for (let k = 0; k < 8; k++) v |= at(T[i] + (k + 1.5) * b) << k; return String.fromCharCode(v) } } else if (Y[i - 1] <= 2.5 && Y[i] > 2.5) quiet = T[i]; return null },
-    said: () => { const l = (src.said?.() || '').trimEnd().split('\n').pop().match(/-?\d+(\.\d+)?/g); return l ? +l[l.length - 1] : null },
+    said: id => { const l = (src.said?.(id) || '').trimEnd().split('\n').pop().match(/-?\d+(\.\d+)?/g); return l ? +l[l.length - 1] : null },
     /* Volts across the traced part at a current in mA */
     at: i => { cv = cv || curve(lab.curve.src, lab.curve.id, lab.curve.lo, lab.curve.hi, 161); if (!cv) return null; const j = cv.findIndex(q => q[1] >= i); return j > 0 ? cv[j - 1][0] + (cv[j][0] - cv[j - 1][0]) * (i - cv[j - 1][1]) / (cv[j][1] - cv[j - 1][1]) : null }
   };
@@ -614,5 +638,5 @@ function labMeter(lab, src) {
 /* The circuit of an experiment: parts and wires, ready to open. Parts keep the ids used in its texts */
 function buildLab(lab) {
   const L = LAYOUTS[lab.id], parts = Object.entries(L.at).map(([id, [x, y, r]]) => { const [t, v, c] = /^B2?$/.test(id) ? ['bb'] : [].concat(lab.parts[id]), p = newPart(t, x, y, id); p.r = r; if (v !== undefined && v !== null) p.v = v; Object.assign(p.c, c); return p });
-  return { parts, wires: L.wires.map((w, i) => { const [a, b] = w.split(/-(?=\w+:)/); return { id: 'w' + i, a, b, s: i } }), n: 100, sig: L.wires.length, pr: lab.pr && { r: lab.pr[0], k: lab.pr[1], ...(lab.pr[2] ? { r2: lab.pr[2] } : {}) }, ...(lab.code ? { code: lab.code } : {}) };
+  return { parts, wires: L.wires.map((w, i) => { const [a, b] = w.split(/-(?=\w+:)/); return { id: 'w' + i, a, b, s: i } }), n: 100, sig: L.wires.length, pr: lab.pr && { r: lab.pr[0], k: lab.pr[1], ...(lab.pr[2] ? { r2: lab.pr[2] } : {}) }, ...(lab.code ? { code: lab.code } : {}), ...(lab.codes ? { codes: { ...lab.codes }, board: 'u' } : {}) };
 }

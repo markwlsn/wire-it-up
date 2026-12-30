@@ -20,6 +20,7 @@ function debugPaint(fresh) {
 function debugDo(how) { const sk = sim.sk; if (!sk?.dbg) return; if (how === 'go' && !sk.paused) { sk.mode = 'in'; return debugPaint(true) } if (!sk.paused) return; sk.resume(how); sim.last = performance.now(); debugPaint(true) }
 $('debug').onclick = () => { if (!uno()) return toast('Add an Uno board to run code.'); start({ stops, step: true }); if (sim.on) setTab('code') };
 $('dbg').addEventListener('click', e => { const k = e.target.closest('[data-dbg]')?.dataset.dbg; if (k) debugDo(k) });
+$('which1').addEventListener('click', e => { const b = e.target.closest('[data-board]'); if (b) useBoard(b.dataset.board) });
 $('nums').addEventListener('click', e => { const h = parseFloat(getComputedStyle($('nums')).lineHeight), r = $('nums').getBoundingClientRect(); toggleStop(Math.floor((e.clientY - r.top + $('nums').scrollTop - 8) / h) + 1) });
 addEventListener('keydown', e => {
   if (where !== 'edit' || $('dlg').open) return; if (e.key === 'F9' && document.activeElement === src) { e.preventDefault(); toggleStop(src.value.slice(0, src.selectionStart).split('\n').length) } else if (e.key === 'F10' && sim.sk?.paused) { e.preventDefault(); debugDo(e.shiftKey ? 'in' : 'over') } else if (e.key === 'F8' && sim.sk?.dbg) { e.preventDefault(); debugDo('go') }

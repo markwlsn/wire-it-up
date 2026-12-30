@@ -8,7 +8,13 @@ const rot = (x, y, r) => { for (let i = 0; i < r; i++)[x, y] = [-y, x]; return [
 const pinsOf = p => DEF[p.t].pins.map(([n, x, y]) => { const q = rot(x, y, p.r); return { key: p.id + ':' + n, p, n, x: p.x + q[0], y: p.y + q[1] } });
 const bodyOf = p => { const b = DEF[p.t].body, a = rot(b[0], b[1], p.r), c = rot(b[2], b[3], p.r); return [p.x + Math.min(a[0], c[0]), p.y + Math.min(a[1], c[1]), p.x + Math.max(a[0], c[0]), p.y + Math.max(a[1], c[1])] };
 const inBox = (b, x, y) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
-const part = id => S.parts.find(p => p.id === id), kind = t => S.parts.filter(p => p.t === t), uno = () => S.parts.find(p => DEF[p.t].brain);
+const part = id => S.parts.find(p => p.id === id), kind = t => S.parts.filter(p => p.t === t);
+/* Boards that run code. uno() is the board in question: the one whose sketch is running right now, or else the one whose code is open (S.board).
+   S.code is the sketch of that open board, and S.codes keeps the sketches of the others by id */
+let onBoard = null; const MAXBOARDS = 4, boards = () => S.parts.filter(p => DEF[p.t].brain), uno = () => { for (const id of [onBoard, S.board]) { const p = id && part(id); if (p && DEF[p.t].brain) return p } return S.parts.find(p => DEF[p.t].brain) };
+/* What to call a board: Uno, or Uno 1 and Uno 2 when there are more of a kind */
+const boardName = id => { const p = part(id), l = p ? kind(p.t) : [], n = p ? DEF[p.t].name.replace(' board', '') : 'Uno'; return l.length > 1 ? `${n} ${l.indexOf(p) + 1}` : n };
+const inBoard = (id, f) => { const was = onBoard; onBoard = id; try { return f() } finally { onBoard = was } };
 const pinIndex = parts => { const m = new Map(); for (const p of parts) for (const q of pinsOf(p)) m.set(q.key, q); return m };
 const indexPins = () => { pinMap = pinIndex(S.parts) };
 /* A wire can be left with one loose end. That end is always w.b, named '@' + the wire's id, and lies on the mat at w.e */

@@ -395,6 +395,7 @@ class Sketch {
         const L = LIB[o.t.obj].m, d = Object.prototype.hasOwnProperty.call(L, n) ? L[n] : null, nm = o.t.obj.replace(/_$/, ''); if (!d) this.err(line, `${nm} has no ${n}().` + (Object.keys(L).find(k => k.toLowerCase() === n.toLowerCase()) ? ` Did you mean ${Object.keys(L).find(k => k.toLowerCase() === n.toLowerCase())}()?` : ''));
         const a = x.args.map((y, i) => this.ex(d.ref === i && !(y.k === 'un' && y.op === '&') ? { k: 'un', op: '&', a: y, line } : y)); if (d.print) { if (!a.length) return mk('void', [o], ob => d.print(M, ob, '')); if (a[0].t === 'void') this.conv(a[0], 'str', line); if (a[0].t.obj || a[0].t.st || (a[0].t.arr && a[0].t.arr !== 'char')) this.err(line, `You can’t print a whole ${typeName(a[0].t)}. Print its items one by one.`); const t = a[0].t; return mk('void', [o, ...a.slice(0, 2)], (ob, v, fm) => d.print(M, ob, show(v, t, fm))) }
         if (d.any) return mk(d.t, [o, ...a], (ob, ...v) => d.f(M, ob, ...v));
+        if (d.hook) { const g = a[0]?.t?.fn && this.fns[a[0].t.fn]; if (!g || a.length !== 1) this.err(line, `${n}() needs the name of one of your functions, without ().`); if (g.ps.length !== d.takes || g.t !== 'void') this.err(line, `${g.name}() must be void and take ${d.takes ? 'one number, like void ' + g.name + '(int howMany)' : 'no values'}.`); return mk('void', [o], () => d.hook(M, g)) }
         if (d.gen) { if (a.length !== d.a.length) this.err(line, `${n}() needs ${d.a.length} value${d.a.length === 1 ? '' : 's'}, but it got ${a.length}.`); const as = a.map((y, i) => this.conv(y, d.a[i], line)); return { t: d.t, g: function* (F) { const ob = o.e ? o.e(F) : yield* o.g(F), v = []; for (const y of as) v.push(y.e ? y.e(F) : yield* y.g(F)); return yield* d.gen(M, ob, ...v) } } }
         return this.lib(d, n, a, line, o);
       }
@@ -435,6 +436,8 @@ class Sketch {
   *hold(line, F, seen) { this.line = line; this.at = { line, F, seen }; this.mode = 'go'; this.paused = true; while (this.paused) yield; this.at = null }
   /* how: go, in (next line, also inside functions), over (next line here) or out (back to the caller) */
   resume(how) { this.mode = how === 'out' && !this.depth ? 'over' : how; this.from = this.depth; this.paused = false }
+  /* Run one of the learner's functions at once, for a library that has to answer straight away */
+  now(f, v = []) { const N = new Array(f.n); v.forEach((x, i) => { N[i] = x }); if (f.body.run) f.body.run(N); else this.quiet(f.body.gen(N)) }
   /* Run something to its end without stopping in it */
   quiet(g) { const u = this.until; this.until = Infinity; this.hush++; try { let r; do r = g.next(); while (!r.done); return r.value } finally { this.until = u; this.hush-- } }
   /* What the variables hold now: [{ name, value, global }] */
@@ -442,7 +445,7 @@ class Sketch {
 
   /* ---------- running ---------- */
   serial(s) { this.hw.send(1, s, this.baud); const T = 1e7 / (this.baud || 9600); this.txEnd = Math.max(this.txEnd, this.us) + s.length * T; if (this.txEnd - this.us > 64 * T) this.us = this.txEnd - 64 * T; this.out += s; if (this.out.length > 20000) this.out = this.out.slice(-12000); this.us += 2 }
-  *pause() { do { if (this.us >= this.until) yield; while (this.pend.length) { const f = this.pend.shift(), N = new Array(f.n); f.body.run ? f.body.run(N) : yield* f.body.gen(N) } } while (this.us >= this.until) }
+  *pause() { do { if (this.us >= this.until) yield; while (this.pend.length) { const q = this.pend.shift(), f = q.f || q, N = new Array(f.n); q.v?.forEach((x, i) => { N[i] = x }); f.body.run ? f.body.run(N) : yield* f.body.gen(N) } } while (this.us >= this.until) }
   *wait(us) { const end = this.us + us; while (this.us < end) { this.us = Math.min(end, Math.max(this.us, this.until)); if (this.us >= this.until || this.pend.length) yield* this.pause() } }
   *start() {
     for (const n of this.inits) n.e ? n.e([]) : yield* n.g([]); const M = this, go = function* (f) { M.prev = 0; const N = new Array(f.n); f.body.run ? f.body.run(N) : yield* f.body.gen(N) }; yield* go(this.fns.setup); this.ready = true;
@@ -464,15 +467,19 @@ function showValue(x, t, deep = 0) {
 
 /* ---------- The Uno's pins, joined to the live circuit ---------- */
 class Board {
-  constructor() { this.p = range(22).map(() => ({ ...CAN })); this.outs = new Set(); this.used = new Set(); this.trig = new Map(); this.last = [] }
+  constructor(id) { this.id = id; this.mates = []; this.p = range(22).map(() => ({ ...CAN })); this.outs = new Set(); this.used = new Set(); this.trig = new Map(); this.last = [] }
   sync() { if (this.circ) { this.circ.advance(this.M.us); this.circ.settle() } }
   ok(n) { if (!(n >= 0 && n < (uno()?.t === 'nano' ? 22 : 20))) throw new SketchError(this.M.line, n === 20 || n === 21 ? 'Only the Nano has A6 and A7. The Uno stops at A5.' : `The Uno has no pin ${n}. Use 0 to 13, or A0 to A5.`); this.used.add(n); return this.p[n] }
   set(n, f) { const p = this.ok(n); if (this.circ) this.circ.advance(this.M.us); f(p); if (this.clocks) { let k = null; for (const c of this.clocks) if (c.pins.includes(n)) (k = k || []).push(c); if (k) { for (const c of k) c.look?.(); for (const c of k) c.tick() } } }
   /* Parts that count every change of a pin, like a stepper driver or a shift register. Called again whenever the wiring changes */
-  link() { this.clocks = uno() ? S.parts.filter(p => DEF[p.t].clock).map(p => DEF[p.t].clock(p, this)) : null; if (!this.clocks?.length) this.clocks = null; this.peers = uno() ? S.parts.filter(p => DEF[p.t].serial).map(p => ({ p, d: DEF[p.t].serial, m: this.mem(p.id, chatty), to: this.pinOf(p.id + ':' + DEF[p.t].serial.tx), from: this.pinOf(p.id + ':' + DEF[p.t].serial.rx) })) : [] }
+  link() { this.clocks = this.id || uno() ? S.parts.filter(p => DEF[p.t].clock).map(p => DEF[p.t].clock(p, this)) : null; if (!this.clocks?.length) this.clocks = null; this.peers = this.id || uno() ? S.parts.filter(p => DEF[p.t].serial).map(p => ({ p, d: DEF[p.t].serial, m: this.mem(p.id, chatty), to: this.pinOf(p.id + ':' + DEF[p.t].serial.tx), from: this.pinOf(p.id + ':' + DEF[p.t].serial.rx) })) : [] }
   /* Serial links to modules: bytes arrive one by one, and at the wrong speed they are garbled. all: don't wait for the rest of a message */
-  feed(port, all) { if (!this.circ || !this.peers?.length || (!all && this.M.us - (port.at ?? -1e9) < 500)) return; port.at = this.M.us; this.sync(); for (const c of this.peers) if (c.to >= 0 && c.to === port.rxPin && this.circ.powered(c.p)) { for (const b of c.d.give(c.p, c.m, this.M.us, all)) if (all || port.rx.length < 64) port.rx.push(port.baud === 9600 ? b : 128 + (b * 7 & 127)); if (all && c.m.end > this.M.us) this.M.us = c.m.end } }
-  send(pin, s, baud) { if (this.circ) for (const c of this.peers || []) if (c.from === pin && this.circ.powered(c.p)) c.d.hear?.(c.p, c.m, +baud === 9600 ? s : s.replace(/[^\n]/g, '?')) }
+  feed(port, all) { if (port.late?.length) this.wireIn(port, all); if (!this.circ || !this.peers?.length || (!all && this.M.us - (port.at ?? -1e9) < 500)) return; port.at = this.M.us; this.sync(); for (const c of this.peers) if (c.to >= 0 && c.to === port.rxPin && this.circ.powered(c.p)) { for (const b of c.d.give(c.p, c.m, this.M.us, all)) if (all || port.rx.length < 64) port.rx.push(port.baud === 9600 ? b : 128 + (b * 7 & 127)); if (all && c.m.end > this.M.us) this.M.us = c.m.end } }
+  /* Serial wires between two boards. Every byte arrives when it would on a real wire */
+  ports() { return this.M.port ? [this.M.port, ...(this.M.softs || [])] : [] }
+  wireOut(pin, s, baud) { for (const b of this.mates) for (const q of b.ports()) if (b.net(q.rxPin) === this.net(pin)) { let t = Math.max(q.free || 0, this.M.us); q.late = q.late || []; for (const c of s) { t += 1e7 / (baud || 9600); if (q.late.length < 400) q.late.push([t, +baud === +q.baud ? c.charCodeAt(0) & 255 : 128 + (c.charCodeAt(0) * 7 & 127)]) } q.free = t } }
+  wireIn(q, all) { while (q.late.length && (all || q.late[0][0] <= this.M.us)) { const [t, b] = q.late.shift(); if (all || q.rx.length < 64) q.rx.push(b); if (all && t > this.M.us) this.M.us = t } }
+  send(pin, s, baud) { if (this.circ && this.mates.length) this.wireOut(pin, s, baud); if (this.circ) for (const c of this.peers || []) if (c.from === pin && this.circ.powered(c.p)) c.d.hear?.(c.p, c.m, +baud === 9600 ? s : s.replace(/[^\n]/g, '?')) }
   /* The powered part of this kind whose pins go to these pins of the board */
   wired(t, pins) { // remembered for 1 ms, because sketches ask in every loop
     if (!this.circ) return null; const key = t + Object.values(pins), had = this.found?.get(key); if (had && had.c === this.circ && this.M.us - had.at < 1000) return had.p; const p = this.find(t, pins); (this.found = this.found || new Map()).set(key, { c: this.circ, at: this.M.us, p }); return p
@@ -486,16 +493,16 @@ class Board {
   digital(n) { this.ok(n); if (n > 19) throw new SketchError(this.M.line, 'A6 and A7 can only be used with analogRead().') }
   own(n) { this.ok(n); this.used.add(n) }
   /* Is there anything in the circuit that changes by itself? */
-  moving() { const c = this.circ; return !!c && (c.timed || c.beats.length > 0 || this.p.some(p => p.per)) }
+  moving() { const c = this.circ; return !!c && (this.mates.length > 0 || c.timed || c.beats.length > 0 || this.p.some(p => p.per)) }
   pinMode(n, m) { this.digital(n); this.set(n, p => { if (m === 1 && p.mode === 2) p.hi = 1; /* a pin that was pulled up starts HIGH, as on the chip */ p.mode = m; if (m !== 1) { p.per = 0; p.hi = 0 } else this.outs.add(n) }) }
   write(n, v) { this.digital(n); this.M.us += 4; this.set(n, p => { if (p.mode !== 1) { p.mode = v ? 2 : 0; return } if (!v && (p.hi)) this.trig.set(n, this.M.us); p.per = 0; p.hi = v; this.outs.add(n) }) }
   pwm(n, v) { this.M.us += 8; this.set(n, p => { p.mode = 1; this.outs.add(n); p.per = 0; if (v <= 0) p.hi = 0; else if (v >= 255) p.hi = 1; else if (![3, 5, 6, 9, 10, 11].includes(n)) p.hi = v > 127 ? 1 : 0; else { p.per = n === 5 || n === 6 ? 1024 : 2040; p.duty = v / 255; p.ph = 0 } }) }
   tone(n, f, ms) { this.set(n, p => { p.mode = 1; this.outs.add(n); if (!f) { p.per = 0; p.hi = 0; p.end = 0 } else { p.per = 1e6 / Math.max(31, f); p.duty = .5; p.ph = this.M.us; p.end = ms ? this.M.us + ms * 1000 : 0 } }) }
   tick() { for (const p of this.p) if (p.end && this.M.us >= p.end) { p.per = 0; p.hi = 0; p.end = 0 } }
-  volts(n) { const c = this.circ, k = c ? c.pinNode[n] : -1; return k < 0 || (!c.live.has(k) && this.p[n].mode !== 2) ? null : c.V[k] }
+  volts(n) { const c = this.circ, k = c ? c.nodes[this.id || uno()?.id]?.[n] ?? -1 : -1; return k < 0 || (!c.live.has(k) && this.p[n].mode !== 2 && !(this.mates.length && c.io.some(e => e.n === k && e.u !== this.id && e.pin?.mode))) ? null : c.V[k] }
   read(n) { this.digital(n); this.M.us += 4; const p = this.ok(n); if (p.mode === 1) return p.per ? (this.circ && this.circ.high(p) ? 1 : 0) : p.hi; this.sync(); const v = this.volts(n); if (v === null) return p.mode === 2 ? 1 : Math.sin(this.M.us * TAU * 60 / 1e6 + n) + Math.random() - .5 > 0 ? 1 : 0; return this.last[n] = v > 3 ? 1 : v < 1.5 ? 0 : this.last[n] || 0 }
   aread(n) { this.M.us += 112; this.ok(n); this.sync(); const v = this.volts(n); return v === null ? Math.round(320 + 120 * Math.sin(this.M.us / 9e4) + Math.random() * 60) : Math.max(0, Math.min(1023, Math.round(v / 5 * 1023 + (Math.random() - .5) * .8))) }
-  net(n) { const u = uno(); return this.circ.f(u.id + ':' + (n < 14 ? 'D' + n : 'A' + (n - 14))) }
+  net(n) { return this.circ.f((this.id || uno().id) + ':' + (n < 14 ? 'D' + n : 'A' + (n - 14))) }
   pulse(n, hi) { this.sync(); this.lead = 450; if (!this.circ) return 0; const f = this.circ.f, me = this.net(n); for (const p of S.parts) { const us = DEF[p.t].pulse?.(p, this, me, hi); if (us) return this.lead = us } for (const s of kind('sonar')) if (hi && f(s.id + ':ECHO') === me && this.circ.powered(s)) for (const [t, at] of this.trig) if (this.net(t) === f(s.id + ':TRIG') && this.M.us - at < 5000) { const cm = s.c.cm * (1 + (Math.random() - .5) * .004); return cm > 400 ? 38000 : cm * 58.3 } return 0 }
   /* A DHT22 sends its numbers in another way than a DHT11, so the wrong type in the sketch gives nonsense */
   dht(n, type = 11) { this.sync(); if (!this.circ) return null; const me = this.net(n), s = [...kind('dht'), ...kind('dht22')].find(s => this.circ.f(s.id + ':DATA') === me && this.circ.powered(s)); if (!s) return null; const new22 = s.t === 'dht22'; return new22 === (type !== 11) ? [s.c.temp, s.c.hum] : new22 ? [Math.round(s.c.temp * 10) >> 8, Math.round(s.c.hum * 10) >> 8] : [s.c.temp * 25.6, s.c.hum * 25.6] }

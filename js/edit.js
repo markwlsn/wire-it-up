@@ -4,7 +4,7 @@
 const grp = new Set();                              // several selected things. One selected thing is `sel`
 let band = null, boxMode = false, space = false;    // the selection box
 const isOn = id => sel === id || grp.has(id) || !!band?.hits.has(id), chosen = () => grp.size ? [...grp] : sel ? [sel] : [];
-const choose = ids => { ids = [...new Set(ids)]; grp.clear(); sel = ids.length === 1 ? ids[0] : null; if (ids.length > 1) ids.forEach(i => grp.add(i)) };
+const choose = ids => { ids = [...new Set(ids)]; grp.clear(); sel = ids.length === 1 ? ids[0] : null; if (ids.length > 1) ids.forEach(i => grp.add(i)); if (sel && boards().length > 1 && DEF[part(sel)?.t]?.brain) useBoard(sel) }; // clicking a board also opens its code
 
 /* ---------- Motion ---------- */
 const held = new Map(), heldWires = new Map();      // where a part or wire is drawn right now, when that differs from where it is
@@ -169,12 +169,12 @@ function endBand(e) {
 let clip = null;
 const copyOut = () => { const ids = new Set(chosen()), parts = S.parts.filter(p => ids.has(p.id)); if (!parts.length) return false; const inn = k => ids.has(k.split(':')[0]); clip = JSON.stringify({ parts, wires: S.wires.filter(w => inn(w.a) && inn(w.b)).map(({ a, b, s, c, m }) => ({ a, b, s, c, m })) }); return true };
 function paste() {
-  if (!clip) return; const c = JSON.parse(clip); if (uno() && c.parts.some(p => DEF[p.t].brain)) { c.parts = c.parts.filter(p => !DEF[p.t].brain); toast('A circuit can have only one board that runs code, so it wasn’t copied.') } if (!c.parts.length) return;
+  if (!clip) return; const c = JSON.parse(clip); if (boards().length + c.parts.filter(p => DEF[p.t].brain).length > MAXBOARDS) { c.parts = c.parts.filter(p => !DEF[p.t].brain); toast(`A circuit can have up to ${MAXBOARDS} boards that run code, so the board wasn’t copied.`) } if (!c.parts.length) return;
   const old = S.parts.map(p => [boxOf(p), !!DEF[p.t].big]), mine = c.parts.map(p => [boxOf(p), !!DEF[p.t].big]), fits = (dx, dy) => mine.every(([b, big]) => b[0] + dx >= 1 && b[1] + dy >= 1 && b[2] + dx <= WX - 1 && b[3] + dy <= WY - 1 && !old.some(([q, B]) => B === big && b[0] + dx < q[2] + .4 && b[2] + dx > q[0] - .4 && b[1] + dy < q[3] + .4 && b[3] + dy > q[1] - .4));
   const on = c.parts.every(p => !DEF[p.t].big) && kind('bb').find(b => c.parts.every(p => inBox(bodyOf(b), p.x, p.y))), stay = (dx, dy) => !on || c.parts.every(p => pinsOf({ ...p, x: p.x + dx, y: p.y + dy }).every(q => pinIndexAt(on, q.x, q.y)));
   let best = null; for (const rule of [(x, y) => fits(x, y) && stay(x, y), fits]) { let m = 1e9; for (let dy = -WY; dy < WY; dy++)for (let dx = -WX; dx < WX; dx++) { const l = Math.abs(dx) + Math.abs(dy) * 1.2 + (dx < 0 || dy < 0 ? .5 : 0); if (l && l < m && rule(dx, dy)) { m = l; best = [dx, dy] } } if (best) break } if (!best) return toast('There is no room on the mat for a copy.');
   smoothly(() => {
-    const before = pack(), id = new Map(), key = k => { const [a, ...b] = k.split(':'); return id.get(a) + ':' + b.join(':') }; const ps = c.parts.map(p => { const n = 'p' + S.n++; id.set(p.id, n); return { ...p, id: n, x: p.x + best[0], y: p.y + best[1] } }); S.parts.push(...ps); indexPins();
+    const before = pack(), id = new Map(), key = k => { const [a, ...b] = k.split(':'); return id.get(a) + ':' + b.join(':') }; const ps = c.parts.map(p => { const n = 'p' + S.n++; id.set(p.id, n); if (DEF[p.t].brain) S.codes = { ...S.codes, [n]: part(p.id) ? codeOf(p.id) : BLANK }; return { ...p, id: n, x: p.x + best[0], y: p.y + best[1] } }); S.parts.push(...ps); indexPins();
     const ws = c.wires.filter(w => id.has(w.a.split(':')[0]) && id.has(w.b.split(':')[0])).map(w => ({ ...w, id: 'w' + S.n++, a: key(w.a), b: key(w.b), m: w.m?.map(q => [q[0] + best[0] * 2, q[1] + best[1] * 2]) })); S.wires.push(...ws); reroute([...ws, ...crossing(new Set(ps.map(p => p.id)))]); choose([...ps, ...ws].map(q => q.id)); commit(before);
   }, 260, true); clip = JSON.stringify({ parts: S.parts.filter(p => grp.has(p.id) || p.id === sel), wires: S.wires.filter(w => grp.has(w.id)).map(({ a, b, s, c, m }) => ({ a, b, s, c, m })) });
 }

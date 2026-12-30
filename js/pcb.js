@@ -15,8 +15,8 @@ const Pcb = (() => {
   function footprints() {
     const names = refs(), out = [];
     for (const p of S.parts) {
-      if (p.t === 'bb') continue; const d = DEF[p.t], f = { p, ref: names[p.id], val: valueOf(p) || d.name.replace(' (I2C)', ''), pads: [], x: 0, y: 0, r: 0 };
-      if (p.t === 'uno') { f.fixed = true; f.ref = ''; f.pads = Object.entries(UNO_AT).map(([n, [x, y]]) => [n, x, y]); f.box = [-14, -50.8, 54.6, 2.54]; }
+      if (p.t === 'bb' || DEF[p.t].inner) continue; const d = DEF[p.t], f = { p, ref: names[p.id], val: valueOf(p) || d.name.replace(' (I2C)', ''), pads: [], x: 0, y: 0, r: 0 };
+      if (p.t === 'uno') { f.fixed = p === kind('uno')[0]; f.ref = f.fixed ? '' : names[p.id]; f.pads = Object.entries(UNO_AT).map(([n, [x, y]]) => [n, x, y]); f.box = [-14, -50.8, 54.6, 2.54]; }
       else { const ps = d.pins; const x0 = Math.min(...ps.map(q => q[1])), y0 = Math.min(...ps.map(q => q[2])); f.pads = ps.map(([n, x, y]) => [n, (x - x0) * U * (p.t === 'tr' ? 0 : 1), (y - y0) * U * (p.t === 'tr' ? 0 : 1)]); if (p.t === 'tr') f.pads = [['AC1', 0, 0], ['AC2', 5.08, 0]]; if (p.t === 'btn') f.pads = [['L1', 0, 0], ['R1', 4.5, 0], ['L2', 0, 6.5], ['R2', 4.5, 6.5]]; if (p.t === 'load') f.pads[1][1] = 25.4; const cr = p.v >= 470 ? 5.2 : p.v >= 47 ? 3.3 : 2.7; if (p.t === 'cap' && p.v >= 470) f.pads[1][1] = 5.08; const mod = d.big, X = Math.max(...f.pads.map(q => q[1])), Y = Math.max(...f.pads.map(q => q[2])), b = d.body; f.mod = mod; f.box = mod ? [-1.5, -1.5, X + 1.5, Y + 1.5] : p.t === 'res' || p.t === 'dio' ? [-1.2, -1.4, X + 1.2, 1.4] : p.t === 'load' ? [-1.2, -5, X + 1.2, 5] : p.t === 'btn' ? [-1.2, -1.2, 5.7, 7.7] : p.t === 'cap' ? [X / 2 - cr, -cr, X / 2 + cr, cr] : p.t === 'led' ? [-1.7, -2.9, 4.2, 2.9] : p.t === 'buz' ? [-2.3, -6.1, 9.9, 6.1] : [Math.min(-1.3, (b[0] - x0) * U), -1.4, Math.max(X + 1.3, (b[2] - x0) * U), Y ? Y + 1.4 : 2.6] }
       out.push(f);
     } return out;
@@ -84,7 +84,9 @@ const Pcb = (() => {
   /* Are all pads of every net really joined by copper? */
   function whole(P) { const c = P.rule; for (const n of P.nets) { if (n.pads.length < 2) continue; const it = [...n.pads.map(p => ({ q: [[p.x, p.y]], l: 'FB' })), ...P.vias.filter(v => v.net === n.id).map(v => ({ q: [[v.x, v.y]], l: 'FB' })), ...P.tracks.filter(t => t.net === n.id), ...P.jumpers.filter(j => j.net === n.id).map(j => ({ q: [j.a, j.b], l: 'F' }))], seen = new Set([0]), go = [0]; while (go.length) { const a = it[go.pop()]; it.forEach((b, k) => { if (seen.has(k) || ![...a.l].some(l => b.l.includes(l))) return; const A = a.q.length > 1 ? a.q : [a.q[0], a.q[0]], B = b.q.length > 1 ? b.q : [b.q[0], b.q[0]]; for (let i = 1; i < A.length; i++)for (let j = 1; j < B.length; j++)if (segGap(A[i - 1], A[i], B[j - 1], B[j]) < c.w * .75) { seen.add(k); go.push(k); return } }) } if (n.pads.some((_, i) => !seen.has(i))) return false } return true }
 
-  function layout() {
+  /* Packed chips are opened up: on a real board their parts are soldered one by one */
+  const layout = () => inFlat(layout1);
+  function layout1() {
     const F = footprints(); if (!F.some(f => !f.fixed)) return null; const f = netlist(), ids = new Map(), P = { F, mode: mode(), rule: RULE[mode()], pads: [], nets: [] }, u = uno(), pw = new Set(u ? [f(u.id + ':GND1'), f(u.id + ':5V')] : kind('bat')[0] ? [f(kind('bat')[0].id + ':+'), f(kind('bat')[0].id + ':−')] : []);
     const cnt = new Map(); for (const g of F) for (const [n] of g.pads) { const k = f(g.p.id + ':' + n); cnt.set(k, (cnt.get(k) || 0) + 1) } const net = (g, n) => { const k = f(g.p.id + ':' + n); if (cnt.get(k) < 2) return null; if (!ids.has(k)) { const o = { id: ids.size + 1, k, power: pw.has(k), pads: [] }; ids.set(k, o); P.nets.push(o) } return ids.get(k) };
     /* Uno pins that nothing else uses should not form nets of their own (its GND pins are joined on the Uno itself) */

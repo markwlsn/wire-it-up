@@ -123,15 +123,18 @@ const look = m => { for (const e of m.querySelectorAll('[data-pic]')) eyes.obser
 /* ---------- Backing up ---------- */
 const fileName = n => (n.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'circuit') + '.json';
 function backUp() {
-  const l = mine(); if (!l.length) return toast('There are no projects to back up yet.'); saveFile(`WireItUp backup ${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ wireitup: 1, projects: l.map(({ id, name, made, at, learn }) => ({ id, name, made, at, learn, circuit: JSON.parse(store.get(textKey(id)) || 'null') })).filter(p => p.circuit), done: [...doneSet()] }), 'application/json'); store.set('wireitup-backup', Date.now()); if (where !== 'edit') visit();
+  const l = mine(); if (!l.length) return toast('There are no projects to back up yet.'); saveFile(`WireItUp backup ${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ wireitup: 1, projects: l.map(({ id, name, made, at, learn }) => ({ id, name, made, at, learn, circuit: JSON.parse(store.get(textKey(id)) || 'null') })).filter(p => p.circuit), done: [...doneSet()], own: myParts() }), 'application/json'); store.set('wireitup-backup', Date.now()); if (where !== 'edit') visit();
 }
+/* Do two saved circuits hold the same thing? */
+const sameText = (a, b) => { try { return a === b || JSON.stringify(tameFile(JSON.parse(a))) === JSON.stringify(tameFile(JSON.parse(b))) } catch { return false } };
 /* Add a circuit file, or every project in a backup. Nothing that is already here is replaced */
 function takeIn(text, name) {
   let o; try { o = JSON.parse(text) } catch { } if (o?.wireitup && Array.isArray(o.projects)) {
-    let n = 0, had = 0; for (const p of o.projects) { if (!Array.isArray(p?.circuit?.parts)) continue; const t = JSON.stringify(p.circuit); if (mine().some(m => store.get(textKey(m.id)) === t && m.name === p.name)) { had++; continue } const id = addMine(String(p.name), t, { made: +p.made || Date.now(), at: +p.at || Date.now(), learn: p.learn?.kind ? p.learn : null }); if (!id) break; n++ }
+    let n = 0, had = 0; for (const p of o.projects) { if (!Array.isArray(p?.circuit?.parts)) continue; let t; try { t = JSON.stringify(tameFile(p.circuit)) } catch { continue } if (mine().some(m => sameText(store.get(textKey(m.id)), t) && m.name === p.name)) { had++; continue } const id = addMine(String(p.name), t, { made: +p.made || Date.now(), at: +p.at || Date.now(), learn: p.learn?.kind ? p.learn : null }); if (!id) break; n++ }
+    if (Array.isArray(o.own)) for (const r of o.own.slice(0, 200)) try { makeOwn(r); keepPart(r) } catch { }
     if (Array.isArray(o.done)) for (const id of o.done) if (LESSON.do(id) || LESSON.lab(id) || LESSON.fix(id)) setDone(id); nav('#/projects', location.hash === '#/projects' ? 0 : 1); visit(); toast(`${n} project${n === 1 ? '' : 's'} added.${had ? ` ${had} ${had === 1 ? 'was' : 'were'} already here.` : ''}`, 6000); return true
   }
-  if (!Array.isArray(o?.parts)) { toast('That isn’t a WireItUp file.'); return false } let id = null; try { clean(structuredClone(o)); id = addMine(name || o.name || 'My circuit', JSON.stringify({ ...o, name: undefined })) } catch { toast('That isn’t a WireItUp file.'); return false } if (id) { nav('#/p/' + id); toast(`Opened “${mineOf(id).name}”.`) } return !!id;
+  if (!Array.isArray(o?.parts)) { toast('That isn’t a WireItUp file.'); return false } let id = null; try { id = addMine(plainText(name || o.name, 80) || 'My circuit', JSON.stringify(tameFile(o))) } catch { toast('That isn’t a WireItUp file.'); return false } if (id) { nav('#/p/' + id); toast(`Opened “${mineOf(id).name}”.`) } return !!id;
 }
 /* Circuits saved before there was a workspace */
 function moveOld() { let o; try { o = JSON.parse(store.get('wireitup-files')) } catch { } if (!o || store.get('wireitup-moved')) return; for (const n in o) try { addMine(n, o[n]) } catch { } store.set('wireitup-moved', '1') }

@@ -161,7 +161,7 @@ LIB.IrReceiver_ = { ...LIB.IRrecv, args: undefined, make: () => ({ pin: -1, on: 
 /* ---------- A second serial port ---------- */
 const sendOut = (M, o, s) => { M.us += s.length * 1e7 / o.baud; M.hw.send(o.tx, s, o.baud) };
 LIB.SoftwareSerial = {
-  need: 2, say: n => `Tell ${n} its RX and TX pins: SoftwareSerial ${n}(2, 3);`, args: ['i16', 'i16', 'any'], make: (M, rx, tx) => { M.hw.own(rx); M.hw.own(tx); return { rx: [], rxPin: rx, tx, baud: 9600 } }, m: {
+  need: 2, say: n => `Tell ${n} its RX and TX pins: SoftwareSerial ${n}(2, 3);`, args: ['i16', 'i16', 'any'], make: (M, rx, tx) => { M.hw.own(rx); M.hw.own(tx); const o = { rx: [], rxPin: rx, tx, baud: 9600 }; (M.softs = M.softs || []).push(o); return o }, m: {
     begin: V0((M, o, b) => { o.baud = b || 9600 }, 'u32'), listen: n2('bool', () => 1), isListening: n2('bool', () => 1), overflow: n2('bool', () => 0), end: noop(), flush: noop(), setTimeout: noop('u32'), print: { print: sendOut }, println: { print: (M, o, s) => sendOut(M, o, s + '\r\n') }, write: { t: 'void', any: 1, f: (M, o, x) => sendOut(M, o, typeof x === 'number' ? String.fromCharCode(x & 255) : arrStr(x)) },
     ...incoming((M, o, all) => { M.hw.feed(o, all); return o.rx })
   }
